@@ -15,12 +15,21 @@
  * @module dsh-aftereffects
  */
 
+import { existsSync, readFileSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { AeBridge, locate, locateAerender } from './lib/bridge.js'
 import { ASPECT_NAMES, TEMPLATE_NAMES, THEME_NAMES, buildTemplate, templateCatalog } from './lib/templates.js'
 import { assertEs3 } from './lib/es3-guard.js'
 import { registerProTools } from './lib/pro-tools.js'
+import { registerDomainTools } from './lib/domain-tools.js'
+import { registerPreviewBundleTool } from './lib/preview-bundle.js'
+import { registerToolchainTool, probeMedia } from './lib/toolchain.js'
 import { defineToolSafe } from './lib/tool-def.js'
 import { guardSceneBuild, guardScript } from './lib/gate.js'
+
+const HERE = dirname(fileURLToPath(import.meta.url))
+const SKILL_PATH = resolve(HERE, 'SKILL.md')
 
 /** Identity shown in the plugin inventory. */
 export const name = 'dsh-aftereffects'
@@ -145,17 +154,41 @@ export function apply(ctx, config) {
     disposers.push(ctx.tools.register(defineTool(definition)))
   }
 
+  // Register bundled SKILL.md into DSH skill catalog when optional `skills` service exists.
+  const skillsSvc = typeof ctx.get === 'function' ? ctx.get('skills') : undefined
+  if (skillsSvc && typeof skillsSvc.register === 'function' && existsSync(SKILL_PATH)) {
+    try {
+      const rawSkill = readFileSync(SKILL_PATH, 'utf8')
+      const body = rawSkill.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, '')
+      const disposeSkill = skillsSvc.register({
+        name: 'dsh-aftereffects',
+        description: 'Drive After Effects 25-27 via 24 MCP-first tools with seamless CLI-Anything escalation (ParametricMesh 3D, Variable Fonts, TrackMatte, aerender MFR, FFmpeg/FFprobe, preview-bundle/v1).',
+        whenToUse: 'Use whenever creating, editing, inspecting, previewing, or rendering Adobe After Effects compositions, templates, or batch motion pipelines.',
+        source: 'bundled',
+        content: body,
+        path: SKILL_PATH,
+        resourceBase: { kind: 'directory', path: HERE },
+        invocation: { modelInvocable: true, userInvocable: true },
+      })
+      if (typeof disposeSkill === 'function') disposers.push(disposeSkill)
+    } catch {
+      /* optional skill registry unavailable in unit harness */
+    }
+  }
+
   /* ------------------------------------------------------------ ae_status */
 
   register({
     name: 'ae_status',
     description: [
-      '检查 Adobe After Effects 是否可用，并列出它能做什么。',
-      '返回：安装路径、是否已启动无界面实例、AE 版本、可用渲染模板、内置模板与主题列表。',
+      '检查 Adobe After Effects 是否可用，并列出它能做什么（含 3D 渲染器、工作色彩空间、输出模块模板与 CLI-Anything 状态）。',
+      '返回：安装路径、是否已启动无界面实例、AE 版本、可用渲染器/输出模板、内置模板与主题列表。',
       '在调用 ae_compose / ae_template / ae_render 之前用它确认环境；也可用来在出错后诊断。',
       'action="start" 会主动启动无界面 After Effects（首次启动约 10-20 秒）。',
     ].join('\n'),
     timeoutMs: 180_000,
+    isConcurrencySafe: (args) => !args?.action || args.action === 'status',
+    presentCall: (args) => ({ card: 'generic', kind: 'read', title: `AE 环境检查 (${args?.action ?? 'status'})` }),
     parameters: {
       action: {
         type: 'string',
@@ -175,8 +208,12 @@ export function apply(ctx, config) {
           state: { type: 'string' },
           version: { type: 'string' },
           locale: { type: 'string' },
+          bitsPerChannel: { type: 'number' },
+          workingSpace: { type: 'string' },
+          renderers: {},
           workDir: { type: 'string' },
           templates: {},
+          rsTemplates: {},
           builtinTemplates: {},
           themes: {},
           aspects: {},
@@ -188,7 +225,12 @@ export function apply(ctx, config) {
         const lines = [value.installed ? `✅ 已安装：${value.executable}` : '❌ 未找到 After Effects']
         if (value.aerender) lines.push(`aerender：${value.aerender}`)
         lines.push(value.running ? `▶ 无界面实例运行中（${value.state}）` : `⏹ 未运行（${value.state}）`)
-        if (value.version) lines.push(`AE ${value.version} · ${value.locale}`)
+        if (value.version) {
+          lines.push(`AE ${value.version} · ${value.locale} · ${value.bitsPerChannel ?? 8}bpc${value.workingSpace ? ` · ${value.workingSpace}` : ''}`)
+        }
+        if (Array.isArray(value.renderers) && value.renderers.length > 0) {
+          lines.push(`3D 渲染器：${value.renderers.join(' / ')}`)
+        }
         lines.push(`工作目录：${value.workDir}`)
         if (Array.isArray(value.builtinTemplates) && value.builtinTemplates.length > 0) {
           lines.push('', '内置模板：')
@@ -202,7 +244,7 @@ export function apply(ctx, config) {
         return text(lines.join('\n'))
       },
     },
-    async execute(args) {
+    async execute(args, exec) {
       const action = (args?.action ?? 'status').trim().toLowerCase()
       const executable = locate(settings.executable)
       const base = {
@@ -213,6 +255,10 @@ export function apply(ctx, config) {
         builtinTemplates: templateCatalog(),
         themes: THEME_NAMES,
         aspects: ASPECT_NAMES,
+        bitsPerChannel: 8,
+        workingSpace: '',
+        renderers: [],
+        rsTemplates: [],
       }
 
       if (action === 'stop') {
@@ -237,13 +283,17 @@ export function apply(ctx, config) {
       }
 
       try {
-        const env = await serial(() => bridge.runtime('environment', {}))
+        const env = await serial(() => bridge.runtime('environment', {}, exec?.signal ? { signal: exec.signal } : undefined))
         return {
           ...base,
           running: true,
           state: '运行中',
           version: String(env.version ?? ''),
           locale: String(env.locale ?? ''),
+          bitsPerChannel: Number(env.bitsPerChannel ?? 8),
+          workingSpace: String(env.workingSpace ?? ''),
+          renderers: Array.isArray(env.renderers) ? env.renderers : [],
+          rsTemplates: Array.isArray(env.rsTemplates) ? env.rsTemplates : [],
           templates: Array.isArray(env.templates) ? env.templates : [],
         }
       } catch (error) {
@@ -257,16 +307,19 @@ export function apply(ctx, config) {
   register({
     name: 'ae_compose',
     description: [
-      '在 After Effects 里按声明式场景文档创建一个合成（composition）。',
-      'scene 是一份 JSON：{ name, width, height, fps, duration, background, layers: [...] }。',
-      '层类型：text（文字，支持 charReveal 逐字显现、typewriter 打字机）、shape（rect/ellipse/path，支持 trim 描边动画）、solid（纯色）、null（控制器）、footage（导入图片/视频）、precomp（嵌入另一个合成）。',
-      '每个层都能带 x/y/scale/rotation/opacity/anchor，以及 animate 数组做关键帧：{ property, from, to, start, end, ease }，property 可取 opacity、scale、position、position.x、rotation、anchor，或 effect:<效果名>:<参数名>。ease 可取 linear、in、out、both、hold。',
-      'effects 数组给层加特效，例如 { name: "glow", radius: 40, intensity: 1.5 }；可用效果见 ae_status 的说明或模板源码。',
-      '默认会**替换同名合成**（旧的会被删掉）。要保留旧合成、另加一个，就换一个 name，或显式传 scene.replace: false。',
-      '只会新建或替换同名合成，不会清空项目——除非 scene.resetProject 为 true。',
-      '**替换同名合成或 resetProject 之前会自动做一份经过校验的工程备份**；无法备份（例如工程还没保存过）时直接拒绝执行，不会裸删。结果里的 `gate` 字段会回报备份路径。',
+      '在 After Effects 里按声明式场景文档创建一个完整合成（composition），支持 AE 25–27 全能力：',
+      'scene 是一份 JSON：{ name, width, height, fps, duration, background, renderer("classic"|"advanced3d"|"calder"|"ernst"), motionBlur, shutterAngle, guides, bitsPerChannel, workingSpace, camera, layers: [...] }。',
+      '层类型：text（支持 boxText [w,h]、characterRanges、paragraphRanges、variableAxes 可变字体轴、charReveal、typewriter）、shape（rect/ellipse/polystar/path、gradientFill/Stroke、dashPattern、repeater、trim start/end/offset、roundCorners、wigglePaths）、solid、null、adjustment、footage（图片/视频/音频/序列/SVG/.glb/.obj）、precomp、mesh（ParametricMesh 3D: CUBE/SPHERE/PLANE/TORUS/CONE/CYLINDER + bevel + PBR material）、light（PARALLEL/SPOT/POINT/AMBIENT/ENVIRONMENT IBL）、camera。',
+      '通用层特性：threeD、xRotation/yRotation/zRotation/orientation、parent、trackMatte（alpha/luma/inverted）、masks（贝塞尔遮罩/羽化/扩展）、layerStyles、guideLayer、timeRemap、55+ effects（如 glow/lumetri/ocio/fractalnoise/turbulentdisplace/keylight/setmatte 等）及 animate。',
+      '默认会**替换同名合成**（并经过四闸门备份校验）；要保留旧合成可换 name 或设 scene.replace: false。',
     ].join('\n'),
     timeoutMs: 600_000,
+    presentCall: (args) => ({
+      card: 'generic',
+      kind: 'edit',
+      title: `合成构建：${args?.scene?.name || 'Comp'} (${Array.isArray(args?.scene?.layers) ? args.scene.layers.length : 0} 层)`,
+      ...(args?.save ? { locations: [{ path: String(args.save) }] } : {}),
+    }),
     parameters: {
       scene: {
         type: 'json',
@@ -503,6 +556,8 @@ export function apply(ctx, config) {
           frames: { type: 'number' },
           first: { type: 'string' },
           file: {},
+          verification: {},
+          cliEscalation: {},
           error: { type: 'string' },
         },
       },
@@ -520,15 +575,21 @@ export function apply(ctx, config) {
         })]
         if (value.template) lines.push(`输出模板：${value.template}`)
         if (value.frames > 0 && value.first) lines.push(`首帧：${value.first}`)
+        if (value.verification?.streams?.length > 0) {
+          const v = value.verification.streams[0]
+          lines.push(`媒体校验 (${value.verification.method})：${v.codec ?? ''} ${v.width ?? ''}x${v.height ?? ''} ${value.verification.duration ?? 0}s`)
+        }
+        if (value.cliEscalation?.hint) lines.push(`CLI 接力提示：${value.cliEscalation.hint}`)
         return text(lines.join('\n'))
       },
     },
-    async execute(args) {
+    async execute(args, exec) {
       const output = String(args?.output ?? '').trim()
       if (output === '') {
         return {
           comp: '', format: '', template: '', status: 0, done: false, ms: 0,
-          still: false, time: 0, dir: '', frames: 0, first: '', file: null, error: 'output 必填',
+          still: false, time: 0, dir: '', frames: 0, first: '', file: null,
+          verification: null, cliEscalation: null, error: 'output 必填',
         }
       }
       try {
@@ -538,7 +599,14 @@ export function apply(ctx, config) {
           format: args?.format ?? 'mp4',
           stillAt: args?.stillAt,
           timeout: 1_500_000,
-        }, { timeoutMs: 1_700_000 }))
+        }, { timeoutMs: 1_700_000, signal: exec?.signal }))
+        const targetPath = result.file?.path || result.first || ''
+        const verification = targetPath ? await probeMedia(targetPath, settings, exec?.signal) : null
+        const cliEscalation = String(args?.format ?? 'mp4').toLowerCase() === 'mp4'
+          ? {
+            hint: '若需指定 H.264/H.265 CRF 画质、双 Pass GIF 调色板或附加音轨压制，建议先出 mov/png 再切 ae_toolchain(action="ffmpeg_export")',
+          }
+          : null
         return {
           comp: String(result.comp ?? ''),
           format: String(result.format ?? ''),
@@ -552,12 +620,17 @@ export function apply(ctx, config) {
           frames: Number(result.frames ?? 0),
           first: String(result.first ?? ''),
           file: result.file ?? null,
+          verification,
+          cliEscalation,
           error: '',
         }
       } catch (error) {
         return {
           comp: '', format: '', template: '', status: 0, done: false, ms: 0,
-          still: false, time: 0, dir: '', frames: 0, first: '', file: null, error: formatError(error),
+          still: false, time: 0, dir: '', frames: 0, first: '', file: null,
+          verification: null,
+          cliEscalation: { hint: 'AE 内置渲染失败时，可先 ae_project(save) 后切 ae_render_queue(start_aerender) + ae_toolchain(ffmpeg_export) 完成 CLI 出片' },
+          error: formatError(error),
         }
       }
     },
@@ -675,9 +748,36 @@ export function apply(ctx, config) {
     },
   })
 
-  /* -------------------------------------------------------- pro tool set */
+  /* -------------------------------------------------------- pro & domain tools */
 
   registerProTools({
+    ctx,
+    settings,
+    serial,
+    bridge,
+    register,
+    defineTool,
+  })
+
+  registerDomainTools({
+    settings,
+    serial,
+    bridge,
+    register,
+    defineTool,
+  })
+
+  registerPreviewBundleTool({
+    ctx,
+    settings,
+    serial,
+    bridge,
+    register,
+    defineTool,
+  })
+
+  registerToolchainTool({
+    settings,
     serial,
     bridge,
     register,
@@ -691,33 +791,27 @@ export function apply(ctx, config) {
       name: 'dsh-aftereffects',
       order: SECTION_ORDER,
       text: [
-        '本机已装 **dsh-aftereffects**：用 `ae_*` 工具驱动 Adobe After Effects 做商业级模板。',
+        '本机已装 **dsh-aftereffects v4.0**（24 个工具 + CLI-Anything 双擎路由）：用 `ae_*` 驱动 Adobe After Effects 25–27 全量能力。',
         '',
-        '**工作流**：`ae_status` 看环境 → `ae_template` / `ae_compose` 建合成 → `ae_render` 出片。',
-        '**读**：`ae_layers` 拿稳定 `Layer.id` → `ae_query` 按 matchName 点路径读值/关键帧。',
-        '**写**：`ae_set` 改值或挂表达式 → `ae_animate` 打关键帧（默认带贝塞尔缓动）。',
-        '**第三方插件**：`ae_scan_effects` 拿 matchName → `ae_inspect_plugin_params` 看参数树。',
-        '**交付**：`ae_auto_fit_text` 做自适应底栏 → `ae_essential_graphics` 绑控制器 → `ae_audio_markers` 卡点。',
+        '### 三层路由策略（优先 MCP/结构化工具，遇天花板直切 CLI）',
+        '1. **Fast Path（优先使用 23 个结构化工具）**：',
+        '   - 环境与项目：`ae_status`、`ae_project`（导入视频/SVG/.glb/.obj、重链、8/16/32bpc 工作色彩空间）、`ae_fonts`（搜索 `app.fonts.allFonts` & Variable Font 轴）',
+        '   - 造场景与精调：`ae_template` / `ae_compose`（3D ParametricMesh、Environment IBL 光照、BoxText/CharacterRange/VariableAxes、Masks/TrackMatte、55+ Effects、Guides）、`ae_comp_ops`、`ae_layer_ops`、`ae_layers`、`ae_query`、`ae_set`、`ae_animate`',
+        '   - 第三方插件穿透：`ae_scan_effects` → `ae_inspect_plugin_params`',
+        '   - 交付与保护：`ae_auto_fit_text`、`ae_essential_graphics`（支持 Protected Regions 与 Master Properties）、`ae_audio_markers`、`ae_checkpoint`、`ae_render_queue`（含 `aerender -mp` 多帧渲染）',
+        '2. **DOM 逃生舱**：需要极冷门原生 ExtendScript 属性或自定义循环时，用 `ae_run_script`（发送前强校验 ES3 + 写门禁）。',
+        '3. **CLI-Anything 破局切档（遇到原生/MCP 边界立即切换）**：',
+        '   - 用 **`ae_toolchain`** 或终端 CLI **`dsh-ae` / `cli-anything-aftereffects`**：',
+        '     • 现代化 MP4(H.264/H.265)/WebM/调色板 GIF 压制 + `ffprobe` 流媒体实证：`ae_toolchain(action="ffmpeg_export" | "probe_media")`；',
+        '     • JSON/CSV 数据驱动百条模板批量出片：`ae_toolchain(action="batch_render")`；',
+        '     • 需要外部 3D(.glb)/SVG/修图/降噪工具前置生成资产：`ae_toolchain(action="discover")` 后用 `cli_anything_exec` 调用已装 `cli-anything-*` / `cli-hub` / Blender / Inkscape / SoX；',
+        '     • 无头崩溃预设替代与像素级回归对比：`ae_preview_bundle`（`preview-bundle/v1` + `save_recipe`/`apply_recipe` + `diff`）。',
         '',
-        '### 硬约束（会被程序拦截，不是建议）',
-        '1. **ES3 only**。脚本与表达式都用 `var` + `function`；禁 const / let / 箭头 / 模板字符串 / class / 解构 / for-of / async。`ae_run_script` 与 `ae_set` 的表达式都会在发送前预检，被拦下就按报的行列号改写，不要绕。',
-        '2. **`CUSTOM_VALUE` 禁止写入**。`ae_inspect_plugin_params` 里 `customValue: true` 的参数是第三方插件的二进制黑盒，`ae_set` 会直接拒绝。只能改用周边可读参数，或让用户在交互式 AE 里调。',
-        '3. **属性寻址**：用完整 matchName 路径（如 `ADBE Transform Group.ADBE Position`）或 `propertyIndex`，**绝不用中文显示名**——显示名随 AE 语言变化。`propertyIndex` 是相对父组的，必须配合 `path` 使用。',
-        '4. **字幕框自适应**用 `ae_auto_fit_text`（真实 `sourceRectAtTime()` + `toComp/fromComp` 坐标换算）。**只用于需要自适应的字幕/底栏**；用户明确要固定尺寸时不要强加。禁止写死宽高伪装自适应。',
-        '5. **动画默认加缓动**：`ae_animate` 的 `ease` 至少给 `out` 或 `both`。**但用户明确要线性动画时照做**——规则是默认值，不是禁令。',
-        '6. **高风险操作先 checkpoint**：`resetProject`、删合成、批量删层、批量清效果、替换素材等。程序级门禁会拒绝没有已验证备份的这类操作。',
-        '   **建片已自动兜住**：`ae_compose` / `ae_template` 替换同名合成、`ae_run_script` 的写脚本、`ae_checkpoint action=restore` 都会在执行前自动备份并校验，失败就拒绝执行——不需要你再手动 `ae_checkpoint` 一次。返回里的 `gate` 字段就是那份备份的路径。',
-        '7. **视觉自检**：挂完重型特效或排完版，用 `ae_capture_preview` 截图（建议 longEdge≈640，多帧用 `count`）。',
-        '',
-        '### 关于"看图"的诚实说明',
-        '`ae_capture_preview` 返回的是**图片文件路径**，图像不会自动进入你的视觉上下文。'
-          + '你需要主动调用 `read_image`（传入该路径）才能真正看到画面；如果没有调用，**不要声称你已经完成了视觉检查**。',
-        '',
-        '### 已知不可用（会明确报错，不要反复尝试）',
-        '- `.ffx` 预设应用（`ae_apply_ffx_preset` 的 presetPath）：无界面实例会终止 AE 进程，工具会先检测并拒绝。替代：`ae_run_script` 按 propertyIndex 挂效果设参数。',
-        '- `.mogrt` 导出：同上。控制器可以绑，导出需用户在交互式 AE 里做（窗口 → 基本图形 → 导出动态图形模板）。',
-        '',
-        '无界面实例与用户开着的 AE 窗口冲突：启动超时就先关掉 AE 窗口。',
+        '### 硬约束',
+        '1. **ES3 only**：传给 `ae_run_script` 或表达式的代码禁 const / let / 箭头 / 模板字符串 / class / for-of。',
+        '2. **`CUSTOM_VALUE` 禁写**：第三方插件黑盒参数 `ae_set` 会明确拒绝，改用周围可读参数。',
+        '3. **视觉看图规则**：`ae_capture_preview` 若返回 `imageInContext: true`（原生 `ImageBlock`）则图像已入上下文；若 `imageInContext: false` 须再调 `read_image` 才算完成视觉自检。',
+        '4. **无头 `-noui` 禁用区**：`applyPreset()`（`.ffx`）与 `exportAsMotionGraphicsTemplate()`（`.mogrt`）在无界面 AE 27 下必崩溃并由 `capabilities()` 拦截；预设请改用 `ae_preview_bundle(save_recipe/apply_recipe)`，导出 `.mogrt` 请在绑好控制器后于交互式 AE 界面导出。',
       ].join('\n'),
     }))
   }

@@ -1,7 +1,147 @@
 {
   "meta": {
     "title": "After Effects",
-    "description": "Drive Adobe After Effects from the chat: build compositions and motion-graphics templates, then render MP4, PNG sequences or stills. Adds ae_status, ae_compose, ae_template and ae_render. Needs a local After Effects install; the plugin boots a headless instance and exits it when idle.",
+    "description": "Full-stack Adobe After Effects 25-27 plugin for DeepSeek Harness (24 tools + CLI-Anything escalation): uses structured MCP/DSH tools first for 3D Parametric Mesh, IBL environment lighting, variable fonts, masks/track mattes, 50+ effects, third-party plugin inspection, native ImageBlock previews, and aerender MFR; seamlessly switches to CLI-Anything (ffmpeg, ffprobe, batch pipelines, cli-anything-*) when hitting native/MCP limits.",
     "detail": "docs/DETAIL.md"
+  },
+  "config": {
+    "enabled": {
+      "label": "Enable Plugin",
+      "description": "Register all 24 dsh-aftereffects tools, bundled skill, and system prompt routing rules."
+    },
+    "executable": {
+      "label": "After Effects Executable",
+      "description": "Leave empty to auto-detect the newest local Adobe After Effects binary (AfterFX.exe / AfterFX)."
+    },
+    "workDir": {
+      "label": "Working Directory",
+      "description": "Directory for headless queue IPC, caches, checkpoints, and preview bundles. Empty uses $DSH_HOME/aftereffects."
+    },
+    "launchTimeoutMs": {
+      "label": "Launch Timeout (ms)",
+      "description": "Maximum wait time for headless AE startup heartbeat. Default 120000."
+    },
+    "jobTimeoutMs": {
+      "label": "Job Timeout (ms)",
+      "description": "Maximum duration for one bridge job (including in-process rendering). Default 900000."
+    },
+    "keepAliveMs": {
+      "label": "Idle Keep-Alive (ms)",
+      "description": "Auto-exit delay after the headless AE daemon becomes idle. Default 1800000."
+    },
+    "inlinePreviewImages": {
+      "label": "Inline ImageBlock Previews",
+      "description": "Return native ImageBlock attachments from ae_capture_preview when the active model accepts image inputs."
+    },
+    "enableCliEscalation": {
+      "label": "Enable CLI-Anything Escalation",
+      "description": "Allow ae_toolchain and dsh-ae CLI to invoke discovered local ffmpeg/ffprobe/aerender/cli-anything-* tools when native AE reaches a boundary."
+    },
+    "ffmpegPath": {
+      "label": "FFmpeg Path (optional)",
+      "description": "Leave empty to auto-detect via PATH and common CLI folders."
+    },
+    "ffprobePath": {
+      "label": "FFprobe Path (optional)",
+      "description": "Leave empty to auto-detect alongside FFmpeg or via PATH."
+    }
+  },
+  "tools": {
+    "ae_status": {
+      "title": "Environment & Status Probe",
+      "description": "Inspect AE installation, headless daemon health, version, 3D renderers, and built-in templates, or start/stop the worker."
+    },
+    "ae_compose": {
+      "title": "Declarative Scene Composer",
+      "description": "Build compositions from JSON: 2D/3D layers, ParametricMesh 3D, Environment IBL, variable fonts & character ranges, masks/track mattes, repeaters/gradients, guides, OCIO/bpc, and 50+ effects."
+    },
+    "ae_template": {
+      "title": "Built-in Motion Templates",
+      "description": "Generate compositions from curated 2D/3D templates and 5 themes behind Four-Gate replacement protection."
+    },
+    "ae_render": {
+      "title": "Composition & Still Renderer",
+      "description": "Export compositions to MP4, MOV, PNG sequences, or single still frames, ready for FFmpeg escalation."
+    },
+    "ae_run_script": {
+      "title": "ES3 Script Escape Hatch",
+      "description": "Run arbitrary ExtendScript after strict ES3 pre-flight linting and write-mode checkpoint gating."
+    },
+    "ae_layers": {
+      "title": "Layer Inventory & Stable IDs",
+      "description": "List layers filtered by comp/type/name with immutable Layer.id, 3D flags, parents, masks, and track mattes."
+    },
+    "ae_query": {
+      "title": "Property & Expression Reader",
+      "description": "Read live property values, keyframes, expressions, and metadata along matchName dot paths."
+    },
+    "ae_set": {
+      "title": "Property & Expression Writer",
+      "description": "Write values or ES3 expressions safely while blocking CUSTOM_VALUE binary black-box parameters."
+    },
+    "ae_animate": {
+      "title": "Keyframes & Easing Builder",
+      "description": "Author keyframes with Bezier temporal easing and spatial tangents."
+    },
+    "ae_scan_effects": {
+      "title": "Effect & Renderer Scanner",
+      "description": "Enumerate all native and third-party effects plus available 3D renderers."
+    },
+    "ae_inspect_plugin_params": {
+      "title": "Third-Party Plugin Inspector",
+      "description": "Probe live third-party plugins to expose every real matchName, type, bounds, and CUSTOM_VALUE flag."
+    },
+    "ae_apply_ffx_preset": {
+      "title": "Headless Preset Guard & Guidance",
+      "description": "Block unsafe -noui native applyPreset crashes and route cleanly to headless-safe JSON recipes."
+    },
+    "ae_capture_preview": {
+      "title": "Visual Frame & Sheet Capture",
+      "description": "Capture single stills, sequences, or contact sheets and attach native ImageBlock previews for multimodal vision models."
+    },
+    "ae_essential_graphics": {
+      "title": "Essential Graphics & Responsive Time",
+      "description": "Expose EGP controllers, configure Protected Regions, and inspect or override Master Properties."
+    },
+    "ae_audio_markers": {
+      "title": "Zero-Dep Audio Beat Markers",
+      "description": "Analyze RIFF/WAV transients and BPM in pure Node and write timeline beat markers."
+    },
+    "ae_auto_fit_text": {
+      "title": "Auto-Fit Text Layout",
+      "description": "Iteratively fit font size and leading to target boxes using real sourceRectAtTime() metrics."
+    },
+    "ae_checkpoint": {
+      "title": "Four-Gate Snapshot Manager",
+      "description": "Create, verify (AE magic header + SHA-256), list, and restore project checkpoints."
+    },
+    "ae_project": {
+      "title": "Project & Asset Lifecycle",
+      "description": "Open, save, reset, import media/SVG/.glb/.obj, list project items, relink missing footage, and configure 8/16/32bpc working color space."
+    },
+    "ae_comp_ops": {
+      "title": "Composition Operations",
+      "description": "Create, update (3D renderer/motion blur/work area), duplicate, delete, manage guides, markers, and precompose layers."
+    },
+    "ae_layer_ops": {
+      "title": "Fine Layer, 3D, Mask & Material Ops",
+      "description": "Add or refine individual layers, parents, Track Mattes, Bezier masks, Layer Styles, and ParametricMesh PBR materials."
+    },
+    "ae_fonts": {
+      "title": "Font Library & Variable Axes",
+      "description": "Search installed fonts, inspect variable design axes, apply variableAxes animators, and style character/paragraph ranges."
+    },
+    "ae_render_queue": {
+      "title": "Render Queue & aerender MFR",
+      "description": "Manage Render Queue items/templates and invoke multi-frame aerender -mp background rendering."
+    },
+    "ae_preview_bundle": {
+      "title": "Preview Bundle v1 & Safe Recipes",
+      "description": "Build and diff CLI-Anything preview-bundle/v1 snapshots and store/apply headless-safe JSON effect recipes."
+    },
+    "ae_toolchain": {
+      "title": "CLI-Anything Escalation & Cross-CLI Bridge",
+      "description": "Switch cleanly to CLI when native AE/MCP hits limits: discover toolchains, encode MP4/GIF via FFmpeg, verify via FFprobe, batch render, and run allowlisted cli-anything-* tools."
+    }
   }
 }

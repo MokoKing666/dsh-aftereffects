@@ -18,6 +18,7 @@
   var ROOT = CONFIG.root;
   var RUNTIME = CONFIG.runtime;
   var PRO_RUNTIME = CONFIG.proRuntime || null;
+  var DOMAIN_RUNTIME = CONFIG.domainRuntime || null;
   var LIFETIME_MS = CONFIG.lifetimeMs || 1800000;
 
   var jobsDir = new Folder(ROOT + '/jobs');
@@ -116,27 +117,47 @@
     }
   }
 
-  /** Resolve a runtime entry name, honouring a `pro:` namespace prefix. */
+  var DOMAIN = null;
+  if (DOMAIN_RUNTIME !== null) {
+    var domainSource = readText(DOMAIN_RUNTIME);
+    if (domainSource === null) {
+      log('domain runtime missing: ' + DOMAIN_RUNTIME);
+    } else {
+      try {
+        DOMAIN = eval('(function(DSH, DSH_PRO){\n' + domainSource + '\n;return DSH_DOMAIN;\n})')(CORE, PRO);
+      } catch (e3) {
+        log('domain runtime load failed: ' + e3 + ' @' + (e3.line || '?'));
+      }
+    }
+  }
+
+  /** Resolve a runtime entry name, honouring `pro:` or `domain:` namespace prefixes. */
   function resolveEntry(name) {
     var raw = String(name);
-    var pro = false;
+    var table = DSH;
+    var ns = '';
     if (raw.indexOf('pro:') === 0) {
-      pro = true;
+      table = PRO;
+      ns = 'pro:';
       raw = raw.substring(4);
+    } else if (raw.indexOf('domain:') === 0) {
+      table = DOMAIN;
+      ns = 'domain:';
+      raw = raw.substring(7);
     }
-    var table = pro ? PRO : DSH;
     if (table === null || table === undefined) {
-      throw new Error((pro ? 'pro runtime' : 'runtime') + ' is unavailable');
+      throw new Error((ns || 'core ') + 'runtime is unavailable');
     }
     var fn = table[raw];
     if (typeof fn !== 'function') {
-      throw new Error('unknown runtime entry: ' + (pro ? 'pro:' : '') + raw);
+      throw new Error('unknown runtime entry: ' + ns + raw);
     }
     return fn;
   }
 
   log('daemon up: ae=' + app.version + ' runtime=' + DSH.version
-    + ' pro=' + (PRO === null ? 'off' : 'on'));
+    + ' pro=' + (PRO === null ? 'off' : 'on')
+    + ' domain=' + (DOMAIN === null ? 'off' : 'on'));
 
   var startedAt = new Date().getTime();
   var handled = 0;

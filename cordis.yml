@@ -1,0 +1,16 @@
+# dsh-aftereffects manifest (mirrors cordis.patch.yml).
+- insert:
+    - id: dsh-aftereffects
+      name: 'dsh-aftereffects'
+      inject: [systemPrompt, tools]
+      config:
+        enabled: true
+        executable: ''
+        workDir: ''
+        launchTimeoutMs: 120000
+        jobTimeoutMs: 900000
+        keepAliveMs: 1800000
+        inlinePreviewImages: true
+        enableCliEscalation: true
+        ffmpegPath: ''
+        ffprobePath: ''

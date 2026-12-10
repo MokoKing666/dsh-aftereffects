@@ -10,7 +10,7 @@
  * ========================================================================== */
 
 var DSH = (function () {
-  var VERSION = '1.0.0';
+  var VERSION = '4.0.0';
 
   /* ---------------------------------------------------------------- utils */
 
@@ -309,20 +309,45 @@ var DSH = (function () {
   /* --------------------------------------------------------------- layers */
 
   function placeLayer(comp, layer, spec) {
-    var t = layer.property(TRANSFORM);
-    if (isNum(spec.x) || isNum(spec.y)) {
-      var pos = t.property('ADBE Position').value;
-      var nx = isNum(spec.x) ? spec.x : pos[0];
-      var ny = isNum(spec.y) ? spec.y : pos[1];
-      var nz = isNum(spec.z) ? spec.z : pos[2];
-      t.property('ADBE Position').setValue([nx, ny, nz]);
+    if (spec.threeD === true || isNum(spec.z) || isNum(spec.xRotation) || isNum(spec.yRotation) || spec.orientation) {
+      try { if (layer.threeDLayer !== undefined) layer.threeDLayer = true; } catch (e0) {}
     }
-    if (isNum(spec.rotation)) t.property('ADBE Rotate Z').setValue(spec.rotation);
+    var t = layer.property(TRANSFORM);
+    if (isNum(spec.x) || isNum(spec.y) || isNum(spec.z) || isArray(spec.position)) {
+      if (isArray(spec.position)) {
+        t.property('ADBE Position').setValue(spec.position);
+      } else {
+        var pos = t.property('ADBE Position').value;
+        var nx = isNum(spec.x) ? spec.x : pos[0];
+        var ny = isNum(spec.y) ? spec.y : pos[1];
+        var nz = isNum(spec.z) ? spec.z : (pos.length > 2 ? pos[2] : 0);
+        t.property('ADBE Position').setValue(pos.length > 2 || layer.threeDLayer ? [nx, ny, nz] : [nx, ny]);
+      }
+    }
+    if (isNum(spec.rotation)) {
+      try { t.property('ADBE Rotate Z').setValue(spec.rotation); } catch (e1) {}
+    }
+    if (isNum(spec.zRotation)) {
+      try { t.property('ADBE Rotate Z').setValue(spec.zRotation); } catch (e1b) {}
+    }
+    if (isNum(spec.xRotation)) {
+      try { t.property('ADBE Rotate X').setValue(spec.xRotation); } catch (e2) {}
+    }
+    if (isNum(spec.yRotation)) {
+      try { t.property('ADBE Rotate Y').setValue(spec.yRotation); } catch (e3) {}
+    }
+    if (isArray(spec.orientation)) {
+      try { t.property('ADBE Orientation').setValue(spec.orientation); } catch (e4) {}
+    }
     if (spec.scale !== undefined) {
       var s = spec.scale;
-      t.property('ADBE Scale').setValue(isArray(s) ? s : [s, s]);
+      var sProp = t.property('ADBE Scale');
+      if (isArray(s)) sProp.setValue(s);
+      else sProp.setValue(layer.threeDLayer ? [s, s, s] : [s, s]);
     }
-    if (isNum(spec.opacity)) t.property('ADBE Opacity').setValue(spec.opacity);
+    if (isNum(spec.opacity)) {
+      try { t.property('ADBE Opacity').setValue(spec.opacity); } catch (e5) {}
+    }
     if (spec.anchor !== undefined) {
       var a = spec.anchor;
       var dim = propDim(t.property('ADBE Anchor Point'));
@@ -333,6 +358,210 @@ var DSH = (function () {
         t.property('ADBE Anchor Point').setValue(arr);
       }
     }
+  }
+
+  function applyMasks(layer, masks) {
+    if (!isArray(masks) || masks.length === 0) return [];
+    var parade = layer.property('ADBE Mask Parade');
+    if (!parade) return [];
+    var MODE = {
+      none: MaskMode.NONE,
+      add: MaskMode.ADD,
+      subtract: MaskMode.SUBTRACT,
+      intersect: MaskMode.INTERSECT,
+      lighten: MaskMode.LIGHTEN,
+      darken: MaskMode.DARKEN,
+      difference: MaskMode.DIFFERENCE
+    };
+    var out = [];
+    for (var i = 0; i < masks.length; i++) {
+      var ms = masks[i] || {};
+      var m = parade.addProperty('ADBE Mask Atom');
+      if (ms.name) m.name = String(ms.name);
+      var shProp = m.property('ADBE Mask Shape');
+      var sh = shProp.value;
+      if (isArray(ms.vertices)) {
+        sh.vertices = ms.vertices;
+        if (isArray(ms.inTangents)) sh.inTangents = ms.inTangents;
+        if (isArray(ms.outTangents)) sh.outTangents = ms.outTangents;
+        sh.closed = ms.closed !== false;
+        shProp.setValue(sh);
+      } else if (ms.rect && isArray(ms.rect)) {
+        var x = ms.rect[0] || 0;
+        var y = ms.rect[1] || 0;
+        var w = ms.rect[2] || 100;
+        var h = ms.rect[3] || 100;
+        sh.vertices = [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
+        sh.closed = true;
+        shProp.setValue(sh);
+      }
+      if (ms.mode) {
+        var mk = String(ms.mode).toLowerCase();
+        if (MODE[mk] !== undefined) try { m.maskMode = MODE[mk]; } catch (e1) {}
+      }
+      if (ms.inverted !== undefined) try { m.inverted = !!ms.inverted; } catch (e2) {}
+      if (ms.feather !== undefined) {
+        try {
+          var fv = isArray(ms.feather) ? ms.feather : [ms.feather, ms.feather];
+          m.property('ADBE Mask Feather').setValue(fv);
+        } catch (e3) {}
+      }
+      if (isNum(ms.opacity)) {
+        try { m.property('ADBE Mask Opacity').setValue(ms.opacity); } catch (e4) {}
+      }
+      if (isNum(ms.expansion)) {
+        try { m.property('ADBE Mask Offset').setValue(ms.expansion); } catch (e5) {}
+      }
+      out.push({ name: m.name, index: m.propertyIndex });
+    }
+    return out;
+  }
+
+  function applyTrackMatte(layer, targetLayer, matteSpec) {
+    if (!targetLayer || !matteSpec) return false;
+    var raw = typeof matteSpec === 'string' ? matteSpec : (matteSpec.type || 'alpha');
+    var key = String(raw).toUpperCase().replace(/[\s-]+/g, '_');
+    if (typeof TrackMatteType === 'undefined') return false;
+    var mt = TrackMatteType[key];
+    if (mt === undefined) {
+      if (key === 'NONE') mt = TrackMatteType.NO_TRACK_MATTE;
+      else mt = TrackMatteType.ALPHA;
+    }
+    if (typeof layer.setTrackMatte === 'function') {
+      layer.setTrackMatte(targetLayer, mt);
+      return true;
+    }
+    return false;
+  }
+
+  function applyLayerStyles(layer, stylesSpec) {
+    if (!stylesSpec || typeof stylesSpec !== 'object') return [];
+    var styles = layer.property('ADBE Layer Styles');
+    if (!styles) return [];
+    var MAP = {
+      dropShadow: 'dropShadow/enabled',
+      innerShadow: 'innerShadow/enabled',
+      outerGlow: 'outerGlow/enabled',
+      innerGlow: 'innerGlow/enabled',
+      bevelEmboss: 'bevelEmboss/enabled',
+      satin: 'chromeFX/enabled',
+      colorOverlay: 'solidFill/enabled',
+      gradientOverlay: 'gradientFill/enabled',
+      stroke: 'frameFX/enabled'
+    };
+    var enabledList = [];
+    for (var k in stylesSpec) {
+      if (!stylesSpec.hasOwnProperty(k)) continue;
+      var cfg = stylesSpec[k];
+      if (!cfg) continue;
+      var styleGroupName = k.indexOf('/') >= 0 ? k.split('/')[0] : k;
+      var mn = MAP[k] || (styleGroupName + '/enabled');
+      var g = styles.property(mn) ? styles.property(styleGroupName) : null;
+      if (!g) {
+        try { g = styles.property(styleGroupName); } catch (e0) { g = null; }
+      }
+      if (g) {
+        try { g.enabled = true; } catch (e1) {}
+        if (typeof cfg === 'object') {
+          for (var pk in cfg) {
+            if (!cfg.hasOwnProperty(pk)) continue;
+            try {
+              var pr = g.property(pk) || g.property(styleGroupName + '/' + pk);
+              if (pr) setParamValue(pr, cfg[pk]);
+            } catch (e2) {}
+          }
+        }
+        enabledList.push(styleGroupName);
+      }
+    }
+    return enabledList;
+  }
+
+  function applyPbrMaterials(layer, matSpec) {
+    if (!matSpec) return null;
+    var specs = isArray(matSpec) ? matSpec : [matSpec];
+    var parade = null;
+    try { parade = layer.property('ADBE3D Para Mat Parade'); } catch (e0) {}
+    if (!parade) {
+      try { parade = layer.property('ADBE3D Material Parade'); } catch (e1) {}
+    }
+    if (!parade) return { applied: 0, error: 'layer has no 3D material parade' };
+    var PROP_MAP = {
+      baseColor: 'ADBE3D Base Color',
+      color: 'ADBE3D Base Color',
+      opacity: 'ADBE3D Opacity',
+      roughness: 'ADBE3D Roughness',
+      metallic: 'ADBE3D Metallic',
+      metalness: 'ADBE3D Metallic',
+      emission: 'ADBE3D Emission',
+      emissionColor: 'ADBE3D Emission',
+      emissionIntensity: 'ADBE3D Emission Intensity',
+      ambient: 'ADBE3D Ambient',
+      projection: 'ADBE3D Material Projection',
+      uniformTiling: 'ADBE3D Uniform Tiling',
+      offset: 'ADBE3D Material Texturre Offset',
+      rotation: 'ADBE3D Material Rotation',
+      scale: 'ADBE3D Material Scale'
+    };
+    var count = 0;
+    for (var i = 0; i < specs.length; i++) {
+      var s = specs[i] || {};
+      var atom = null;
+      try {
+        if (parade.numProperties >= i + 1) atom = parade.property(i + 1);
+      } catch (e2) {}
+      if (!atom) {
+        try { atom = parade.addProperty('ADBE3D Param Mat Atom'); } catch (e3) {}
+      }
+      if (!atom) continue;
+      for (var k in s) {
+        if (!s.hasOwnProperty(k)) continue;
+        var mn = PROP_MAP[k] || k;
+        var p = null;
+        try { p = atom.property(mn); } catch (e4) {}
+        if (!p) continue;
+        var val = s[k];
+        if ((mn === 'ADBE3D Base Color' || mn === 'ADBE3D Emission') && typeof val === 'string') {
+          val = rgb3(val);
+        }
+        try {
+          p.setValue(val);
+          count++;
+        } catch (e5) {}
+      }
+    }
+    return { applied: count };
+  }
+
+  function applyCommonLayerFlags(layer, spec) {
+    if (spec.adjustment === true) try { layer.adjustmentLayer = true; } catch (e0) {}
+    if (spec.guideLayer === true) try { layer.guideLayer = true; } catch (e1) {}
+    if (spec.motionBlur !== undefined) try { layer.motionBlur = !!spec.motionBlur; } catch (e2) {}
+    if (spec.collapseTransformation !== undefined) try { layer.collapseTransformation = !!spec.collapseTransformation; } catch (e3) {}
+    if (spec.solo !== undefined) try { layer.solo = !!spec.solo; } catch (e4) {}
+    if (spec.shy !== undefined) try { layer.shy = !!spec.shy; } catch (e5) {}
+    if (spec.locked !== undefined) try { layer.locked = !!spec.locked; } catch (e6) {}
+    if (isNum(spec.label)) try { layer.label = clamp(Math.round(spec.label), 0, 16); } catch (e7) {}
+    if (isNum(spec.startTime)) try { layer.startTime = spec.startTime; } catch (e8) {}
+    if (isNum(spec.stretch)) try { layer.stretch = spec.stretch; } catch (e9) {}
+    if (spec.timeRemap && layer.canSetTimeRemapEnabled) {
+      try {
+        layer.timeRemapEnabled = true;
+        var trProp = layer.property('ADBE Time Remapping');
+        if (isArray(spec.timeRemap.keys)) {
+          for (var tk = 0; tk < spec.timeRemap.keys.length; tk++) {
+            var item = spec.timeRemap.keys[tk];
+            trProp.setValueAtTime(item.time, item.value);
+          }
+        }
+      } catch (e10) {}
+    }
+    if (spec.layerInputStage !== undefined && typeof layer.setLayerInputStage === 'function') {
+      try { layer.setLayerInputStage(spec.layerInputStage); } catch (e11) {}
+    }
+    if (isArray(spec.masks)) applyMasks(layer, spec.masks);
+    if (spec.layerStyles) applyLayerStyles(layer, spec.layerStyles);
+    if (spec.material || spec.materials) applyPbrMaterials(layer, spec.material || spec.materials);
   }
 
   var BLEND = {
@@ -450,6 +679,118 @@ var DSH = (function () {
     minimax: {
       mn: 'ADBE Minimax',
       params: { operation: 'ADBE Minimax-0001', radius: 'ADBE Minimax-0002', channel: 'ADBE Minimax-0003' }
+    },
+    lumetri: {
+      mn: 'ADBE Lumetri',
+      params: {}
+    },
+    ocio: {
+      mn: 'ADBE OCIO Color Space Transform',
+      params: {}
+    },
+    upscale: {
+      mn: 'ADBE Detail-preserving Upscale',
+      params: { scale: 'ADBE Detail-preserving Upscale-0002', detail: 'ADBE Detail-preserving Upscale-0003', reduceNoise: 'ADBE Detail-preserving Upscale-0004' }
+    },
+    fractalnoise: {
+      mn: 'ADBE Fractal Noise',
+      params: { contrast: 'ADBE Fractal Noise-0003', brightness: 'ADBE Fractal Noise-0004', complexity: 'ADBE Fractal Noise-0006', evolution: 'ADBE Fractal Noise-0008' }
+    },
+    turbulentdisplace: {
+      mn: 'ADBE Turbulent Displace',
+      params: { amount: 'ADBE Turbulent Displace-0002', size: 'ADBE Turbulent Displace-0003', complexity: 'ADBE Turbulent Displace-0005', evolution: 'ADBE Turbulent Displace-0006' }
+    },
+    setmatte: {
+      mn: 'ADBE Set Matte3',
+      params: { invert: 'ADBE Set Matte3-0003', stretch: 'ADBE Set Matte3-0004' }
+    },
+    transform: {
+      mn: 'ADBE Geometry2',
+      params: { anchor: 'ADBE Geometry2-0001', position: 'ADBE Geometry2-0002', scaleWidth: 'ADBE Geometry2-0004', scaleHeight: 'ADBE Geometry2-0005', skew: 'ADBE Geometry2-0006', rotation: 'ADBE Geometry2-0008', opacity: 'ADBE Geometry2-0009' }
+    },
+    cameralensblur: {
+      mn: 'ADBE Camera Lens Blur',
+      params: { radius: 'ADBE Camera Lens Blur-0001', shape: 'ADBE Camera Lens Blur-0002', roundness: 'ADBE Camera Lens Blur-0003', aspectRatio: 'ADBE Camera Lens Blur-0004', repeatEdge: 'ADBE Camera Lens Blur-0011' }
+    },
+    fastboxblur: {
+      mn: 'ADBE Box Blur2',
+      params: { radius: 'ADBE Box Blur2-0001', iterations: 'ADBE Box Blur2-0002', repeatEdge: 'ADBE Box Blur2-0004' }
+    },
+    exposure: {
+      mn: 'ADBE Exposure2',
+      params: { exposure: 'ADBE Exposure2-0003', offset: 'ADBE Exposure2-0004', gamma: 'ADBE Exposure2-0005' }
+    },
+    tritone: {
+      mn: 'ADBE Tritone',
+      params: { highlights: 'ADBE Tritone-0001', midtones: 'ADBE Tritone-0002', shadows: 'ADBE Tritone-0003', blend: 'ADBE Tritone-0004' }
+    },
+    gaussianblur: {
+      mn: 'ADBE Gaussian Blur 2',
+      params: { blurriness: 'ADBE Gaussian Blur 2-0001', direction: 'ADBE Gaussian Blur 2-0002', repeatEdge: 'ADBE Gaussian Blur 2-0003' }
+    },
+    unsharpmask: {
+      mn: 'ADBE Unsharp Mask2',
+      params: { amount: 'ADBE Unsharp Mask2-0001', radius: 'ADBE Unsharp Mask2-0002', threshold: 'ADBE Unsharp Mask2-0003' }
+    },
+    venetianblinds: {
+      mn: 'ADBE Venetian Blinds',
+      params: { transition: 'ADBE Venetian Blinds-0001', direction: 'ADBE Venetian Blinds-0002', width: 'ADBE Venetian Blinds-0003', feather: 'ADBE Venetian Blinds-0004' }
+    },
+    grid: {
+      mn: 'ADBE Grid',
+      params: { anchor: 'ADBE Grid-0001', color: 'ADBE Grid-0008', border: 'ADBE Grid-0005', blendingMode: 'ADBE Grid-0007' }
+    },
+    checkerboard: {
+      mn: 'ADBE Checkerboard',
+      params: { anchor: 'ADBE Checkerboard-0001', color: 'ADBE Checkerboard-0009', opacity: 'ADBE Checkerboard-0010' }
+    },
+    offset: {
+      mn: 'ADBE Offset',
+      params: { shiftCenter: 'ADBE Offset-0001', blendWithOriginal: 'ADBE Offset-0002' }
+    },
+    mirror: {
+      mn: 'ADBE Mirror',
+      params: { reflectionCenter: 'ADBE Mirror-0001', reflectionAngle: 'ADBE Mirror-0002' }
+    },
+    spherize: {
+      mn: 'ADBE Spherize',
+      params: { radius: 'ADBE Spherize-0001', center: 'ADBE Spherize-0002' }
+    },
+    bulge: {
+      mn: 'ADBE Bulge',
+      params: { horizontalRadius: 'ADBE Bulge-0002', verticalRadius: 'ADBE Bulge-0003', center: 'ADBE Bulge-0004', height: 'ADBE Bulge-0005', taper: 'ADBE Bulge-0006' }
+    },
+    simplechoker: {
+      mn: 'ADBE Simple Choker',
+      params: { choke: 'ADBE Simple Choker-0002', view: 'ADBE Simple Choker-0001' }
+    },
+    displacementmap: {
+      mn: 'ADBE Displacement Map',
+      params: { maxHorizontal: 'ADBE Displacement Map-0003', maxVertical: 'ADBE Displacement Map-0005', wrapPixels: 'ADBE Displacement Map-0007' }
+    },
+    ccparticles: {
+      mn: 'CC Particle World',
+      params: {}
+    },
+    cclightsweep: {
+      mn: 'CC Light Sweep',
+      params: {}
+    },
+    ccglass: {
+      mn: 'CC Glass',
+      params: {}
+    },
+    ccvignette: {
+      mn: 'CC Vignette',
+      params: {}
+    },
+    vignette: {
+      mn: 'CC Vignette',
+      params: {}
+    },
+    keylight: {
+      mn: 'Keylight 906',
+      params: {}
     }
   };
 
@@ -590,16 +931,96 @@ var DSH = (function () {
     if (spec.fontFamily) {
       try { td.fontFamily = spec.fontFamily; } catch (e2) {}
     }
-    if (spec.fauxBold) td.fauxBold = true;
-    if (spec.allCaps) td.allCaps = true;
+    if (spec.fauxBold !== undefined) td.fauxBold = !!spec.fauxBold;
+    if (spec.fauxItalic !== undefined) try { td.fauxItalic = !!spec.fauxItalic; } catch (e3) {}
+    if (spec.allCaps !== undefined) td.allCaps = !!spec.allCaps;
+
+    if (isArray(spec.characterRanges) && typeof td.characterRange === 'function') {
+      for (var c = 0; c < spec.characterRanges.length; c++) {
+        var cr = spec.characterRanges[c];
+        if (!cr || !isNum(cr.start)) continue;
+        var span = isNum(cr.count) ? cr.count : (isNum(cr.end) ? Math.max(0, cr.end - cr.start) : 1);
+        try {
+          var sub = td.characterRange(cr.start, span);
+          if (cr.color || cr.fillColor) sub.fillColor = rgb3(cr.color || cr.fillColor);
+          if (cr.strokeColor) { sub.applyStroke = true; sub.strokeColor = rgb3(cr.strokeColor); }
+          if (isNum(cr.size || cr.fontSize)) sub.fontSize = cr.size || cr.fontSize;
+          if (cr.font) sub.font = cr.font;
+          if (isNum(cr.tracking)) sub.tracking = cr.tracking;
+          if (cr.fauxBold !== undefined) sub.fauxBold = !!cr.fauxBold;
+          if (cr.fauxItalic !== undefined) sub.fauxItalic = !!cr.fauxItalic;
+          if (cr.allCaps !== undefined) sub.allCaps = !!cr.allCaps;
+        } catch (ecr) {}
+      }
+    }
+
+    if (isArray(spec.paragraphRanges) && typeof td.paragraphRange === 'function') {
+      for (var p = 0; p < spec.paragraphRanges.length; p++) {
+        var pr = spec.paragraphRanges[p];
+        if (!pr || !isNum(pr.start)) continue;
+        var pspan = isNum(pr.count) ? pr.count : (isNum(pr.end) ? Math.max(0, pr.end - pr.start) : 1);
+        try {
+          var psub = td.paragraphRange(pr.start, pspan);
+          if (pr.align && JUSTIFY[String(pr.align).toLowerCase()] !== undefined) {
+            psub.justification = JUSTIFY[String(pr.align).toLowerCase()];
+          }
+          if (isNum(pr.spaceBefore)) psub.spaceBefore = pr.spaceBefore;
+          if (isNum(pr.spaceAfter)) psub.spaceAfter = pr.spaceAfter;
+        } catch (epr) {}
+      }
+    }
+
     src.setValue(td);
     return td;
   }
 
+  function applyVariableAxes(layer, axesSpec) {
+    if (!axesSpec || typeof axesSpec !== 'object') return [];
+    var animators = layer.property('ADBE Text Properties').property('ADBE Text Animators');
+    if (!animators) return [];
+    var an = animators.addProperty('ADBE Text Animator');
+    an.name = 'VariableFontAxes';
+    var props = an.property('ADBE Text Animator Properties');
+    if (!props || typeof props.addVariableFontAxis !== 'function') {
+      try { an.remove(); } catch (e0) {}
+      return [];
+    }
+    var added = [];
+    for (var tag in axesSpec) {
+      if (!axesSpec.hasOwnProperty(tag)) continue;
+      var val = axesSpec[tag];
+      try {
+        var axisProp = props.addVariableFontAxis(tag);
+        if (isNum(val)) {
+          axisProp.setValue(val);
+        } else if (val && typeof val === 'object' && isNum(val.from) && isNum(val.to)) {
+          var st = isNum(val.start) ? val.start : 0;
+          var en = isNum(val.end) ? val.end : st + 1;
+          axisProp.setValueAtTime(st, val.from);
+          axisProp.setValueAtTime(en, val.to);
+        }
+        added.push(tag);
+      } catch (e1) {}
+    }
+    return added;
+  }
+
   function addTextLayer(comp, spec) {
-    var layer = comp.layers.addText(String(spec.text === undefined ? '' : spec.text));
+    var txt = String(spec.text === undefined ? '' : spec.text);
+    var layer;
+    if (isArray(spec.boxText) && spec.boxText.length >= 2 && typeof comp.layers.addBoxText === 'function') {
+      layer = comp.layers.addBoxText([Number(spec.boxText[0]), Number(spec.boxText[1])], txt);
+    } else if (isArray(spec.boxSize) && spec.boxSize.length >= 2 && typeof comp.layers.addBoxText === 'function') {
+      layer = comp.layers.addBoxText([Number(spec.boxSize[0]), Number(spec.boxSize[1])], txt);
+    } else {
+      layer = comp.layers.addText(txt);
+    }
     layer.name = spec.name || String(spec.text || 'Text').substring(0, 40);
     setTextDocument(layer, spec);
+    if (spec.perCharacter3D === true) {
+      try { layer.threeDPerChar = true; } catch (e3d) {}
+    }
+    if (spec.variableAxes) applyVariableAxes(layer, spec.variableAxes);
     return layer;
   }
 
@@ -665,6 +1086,16 @@ var DSH = (function () {
     } else if (kind === 'ellipse' || kind === 'circle') {
       var el = vg.addProperty('ADBE Vector Shape - Ellipse');
       el.property('ADBE Vector Ellipse Size').setValue([w, h]);
+    } else if (kind === 'polystar' || kind === 'star' || kind === 'polygon') {
+      var star = vg.addProperty('ADBE Vector Shape - Star');
+      try {
+        star.property('ADBE Vector Star Type').setValue((kind === 'polygon' || spec.starType === 'polygon') ? 2 : 1);
+        if (isNum(spec.pointsCount || spec.points)) star.property('ADBE Vector Star Points').setValue(spec.pointsCount || spec.points);
+        if (isNum(spec.outerRadius || spec.radius)) star.property('ADBE Vector Star Outer Radius').setValue(spec.outerRadius || spec.radius);
+        if (isNum(spec.innerRadius)) star.property('ADBE Vector Star Inner Radius').setValue(spec.innerRadius);
+        if (isNum(spec.outerRoundness)) star.property('ADBE Vector Star Outer Roundess').setValue(spec.outerRoundness);
+        if (isNum(spec.innerRoundness)) star.property('ADBE Vector Star Inner Roundess').setValue(spec.innerRoundness);
+      } catch (es) {}
     } else if (kind === 'path' && spec.points) {
       var shapeProp = vg.addProperty('ADBE Vector Shape - Group');
       var sh = shapeProp.property('ADBE Vector Shape').value;
@@ -673,19 +1104,60 @@ var DSH = (function () {
         verts.push([spec.points[i][0], spec.points[i][1]]);
       }
       sh.vertices = verts;
+      if (isArray(spec.inTangents)) sh.inTangents = spec.inTangents;
+      if (isArray(spec.outTangents)) sh.outTangents = spec.outTangents;
       sh.closed = spec.closed !== false;
       shapeProp.property('ADBE Vector Shape').setValue(sh);
     }
 
-    if (spec.fill !== false) {
+    if (spec.roundCorners !== undefined) {
+      try {
+        var rc = vg.addProperty('ADBE Vector Filter - RC');
+        rc.property('ADBE Vector RoundCorner Radius').setValue(Number(spec.roundCorners));
+      } catch (erc) {}
+    }
+    if (spec.wigglePaths) {
+      try {
+        var wp = vg.addProperty('ADBE Vector Filter - Wiggler');
+        if (isNum(spec.wigglePaths.size)) wp.property('ADBE Vector Wiggler Size').setValue(spec.wigglePaths.size);
+        if (isNum(spec.wigglePaths.detail)) wp.property('ADBE Vector Wiggler Detail').setValue(spec.wigglePaths.detail);
+      } catch (ewp) {}
+    }
+
+    if (spec.gradientFill) {
+      try {
+        var gf = vg.addProperty('ADBE Vector Graphic - G-Fill');
+        if (spec.gradientFill.type === 'radial') gf.property('ADBE Vector Grad Type').setValue(2);
+        if (isArray(spec.gradientFill.startPoint)) gf.property('ADBE Vector Grad Start Pt').setValue(spec.gradientFill.startPoint);
+        if (isArray(spec.gradientFill.endPoint)) gf.property('ADBE Vector Grad End Pt').setValue(spec.gradientFill.endPoint);
+      } catch (egf) {}
+    } else if (spec.fill !== false) {
       var fill = vg.addProperty('ADBE Vector Graphic - Fill');
       fill.property('ADBE Vector Fill Color').setValue(rgba4(spec.fill || spec.color || '#ffffff', spec.fillOpacity));
     }
-    if (spec.stroke) {
+
+    if (spec.gradientStroke) {
+      try {
+        var gs = vg.addProperty('ADBE Vector Graphic - G-Stroke');
+        if (isNum(spec.strokeWidth)) gs.property('ADBE Vector Stroke Width').setValue(spec.strokeWidth);
+      } catch (egs) {}
+    } else if (spec.stroke) {
       var stroke = vg.addProperty('ADBE Vector Graphic - Stroke');
       stroke.property('ADBE Vector Stroke Color').setValue(rgba4(spec.stroke));
       stroke.property('ADBE Vector Stroke Width').setValue(isNum(spec.strokeWidth) ? spec.strokeWidth : 4);
       if (spec.lineCap === 'round') stroke.property('ADBE Vector Stroke Line Cap').setValue(2);
+      if (spec.lineJoin === 'round') stroke.property('ADBE Vector Stroke Line Join').setValue(2);
+      if (isArray(spec.dashPattern) && spec.dashPattern.length > 0) {
+        try {
+          var dashes = stroke.property('ADBE Vector Stroke Dashes');
+          var d1 = dashes.addProperty('ADBE Vector Stroke Dash 1');
+          d1.setValue(Number(spec.dashPattern[0]));
+          if (spec.dashPattern.length > 1) {
+            var g1 = dashes.addProperty('ADBE Vector Stroke Gap 1');
+            g1.setValue(Number(spec.dashPattern[1]));
+          }
+        } catch (edsh) {}
+      }
     }
 
     var gt = group.property('ADBE Vector Transform Group');
@@ -695,17 +1167,21 @@ var DSH = (function () {
       gt.property('ADBE Vector Scale').setValue(isArray(sc) ? sc : [sc, sc]);
     }
 
-    // trim path animation (draw-on)
+    // trim path animation (draw-on; supports both end and start/offset)
     if (spec.trim) {
       var trim = vg.addProperty('ADBE Vector Filter - Trim');
-      var endProp = trim.property('ADBE Vector Trim End');
       var t = spec.trim;
       var st = isNum(t.start) ? t.start : 0;
       var en = isNum(t.end) ? t.end : st + 1;
+      var trimPropName = t.track === 'start' ? 'ADBE Vector Trim Start' : 'ADBE Vector Trim End';
+      var endProp = trim.property(trimPropName);
       var from = isNum(t.from) ? t.from : 0;
       var to = isNum(t.to) ? t.to : 100;
       endProp.setValueAtTime(st, from);
       endProp.setValueAtTime(en, to);
+      if (isNum(t.offset)) {
+        try { trim.property('ADBE Vector Trim Offset').setValue(t.offset); } catch (eo) {}
+      }
       var e = easePair(t.ease || 'out');
       if (!e.linear) {
         try {
@@ -713,6 +1189,21 @@ var DSH = (function () {
           endProp.setTemporalEaseAtKey(endProp.nearestKeyIndex(en), easeArray(1, e.inInf), easeArray(1, e.outInf));
         } catch (e4) {}
       }
+    }
+
+    if (spec.repeater) {
+      try {
+        var rep = vg.addProperty('ADBE Vector Filter - Repeater');
+        var rp = spec.repeater;
+        if (isNum(rp.copies)) rep.property('ADBE Vector Repeater Copies').setValue(rp.copies);
+        if (isNum(rp.offset)) rep.property('ADBE Vector Repeater Offset').setValue(rp.offset);
+        var rt = rep.property('ADBE Vector Repeater Transform');
+        if (isArray(rp.position)) rt.property('ADBE Vector Repeater Position').setValue(rp.position);
+        if (isArray(rp.scale)) rt.property('ADBE Vector Repeater Scale').setValue(rp.scale);
+        if (isNum(rp.rotation)) rt.property('ADBE Vector Repeater Rotation').setValue(rp.rotation);
+        if (isNum(rp.startOpacity)) rt.property('ADBE Vector Repeater Start Opacity').setValue(rp.startOpacity);
+        if (isNum(rp.endOpacity)) rt.property('ADBE Vector Repeater End Opacity').setValue(rp.endOpacity);
+      } catch (erp) {}
     }
 
     return layer;
@@ -727,8 +1218,11 @@ var DSH = (function () {
 
   function addFootageLayer(comp, spec) {
     var file = new File(fsPath(spec.path || spec.src));
-    if (!file.exists) throw new Error('media not found: ' + spec.path);
+    if (!file.exists) throw new Error('media not found: ' + (spec.path || spec.src));
     var io = new ImportOptions(file);
+    if (spec.sequence === true) {
+      try { io.sequence = true; } catch (es) {}
+    }
     var item = app.project.importFile(io);
     var layer = comp.layers.add(item);
     if (spec.name) layer.name = spec.name;
@@ -749,6 +1243,187 @@ var DSH = (function () {
     return layer;
   }
 
+  function addAdjustmentLayer(comp, spec) {
+    var layer = addSolidLayer(comp, {
+      name: spec.name || ('Adjustment ' + comp.numLayers),
+      color: '#ffffff',
+      w: comp.width,
+      h: comp.height
+    });
+    layer.adjustmentLayer = true;
+    return layer;
+  }
+
+  function configureCamera(cam, spec) {
+    if (!cam || !spec) return;
+    if (spec.position) try { cam.property(TRANSFORM).property('ADBE Position').setValue(spec.position); } catch (e0) {}
+    if (spec.pointOfInterest) try { cam.property(TRANSFORM).property('ADBE Anchor Point').setValue(spec.pointOfInterest); } catch (e0b) {}
+    if (spec.orientation) try { cam.property(TRANSFORM).property('ADBE Orientation').setValue(spec.orientation); } catch (e0c) {}
+    var grp = null;
+    try { grp = cam.property('ADBE Camera Options Group'); } catch (e1) {}
+    if (!grp) return;
+    var CAM_MAP = {
+      zoom: 'ADBE Camera Zoom',
+      depthOfField: 'ADBE Camera Depth of Field',
+      focusDistance: 'ADBE Camera Focus Distance',
+      aperture: 'ADBE Camera Aperture',
+      blurLevel: 'ADBE Camera Blur Level',
+      focusAreaWidth: 'ADBE Camera Focus Area Width',
+      splitBlurLevel: 'ADBE Camera Split Blur Level',
+      irisShape: 'ADBE Iris Shape',
+      irisRotation: 'ADBE Iris Rotation',
+      irisRoundness: 'ADBE Iris Roundness',
+      irisAspectRatio: 'ADBE Iris Aspect Ratio',
+      diffractionFringe: 'ADBE Iris Diffraction Fringe',
+      highlightGain: 'ADBE Iris Hightlight Gain',
+      highlightThreshold: 'ADBE Iris Hightlight Threshold',
+      highlightSaturation: 'ADBE Iris Hightlight Saturation'
+    };
+    for (var k in CAM_MAP) {
+      if (spec[k] !== undefined) {
+        try { grp.property(CAM_MAP[k]).setValue(spec[k]); } catch (e2) {}
+      }
+    }
+  }
+
+  function addCameraLayer(comp, spec) {
+    var cx = isNum(spec.cx) ? spec.cx : comp.width / 2;
+    var cy = isNum(spec.cy) ? spec.cy : comp.height / 2;
+    var cam = comp.layers.addCamera(spec.name || 'Camera', [cx, cy]);
+    configureCamera(cam, spec);
+    return cam;
+  }
+
+  function addLightLayer(comp, spec) {
+    var cx = isNum(spec.cx) ? spec.cx : comp.width / 2;
+    var cy = isNum(spec.cy) ? spec.cy : comp.height / 2;
+    var layer = comp.layers.addLight(spec.name || ('Light ' + comp.numLayers), [cx, cy]);
+    var ltype = String(spec.lightType || spec.kind || 'point').toUpperCase();
+    if (typeof LightType !== 'undefined' && LightType[ltype] !== undefined) {
+      try { layer.lightType = LightType[ltype]; } catch (e0) {}
+    }
+    var lg = null;
+    try { lg = layer.property('ADBE Light Options Group'); } catch (e1) {}
+    if (lg) {
+      if (isNum(spec.intensity)) try { lg.property('ADBE Light Intensity').setValue(spec.intensity); } catch (e2) {}
+      if (spec.color) try { lg.property('ADBE Light Color').setValue(rgb3(spec.color)); } catch (e3) {}
+      if (isNum(spec.coneAngle)) try { lg.property('ADBE Light Cone Angle').setValue(spec.coneAngle); } catch (e4) {}
+      if (isNum(spec.coneFeather)) try { lg.property('ADBE Light Cone Feather').setValue(spec.coneFeather); } catch (e5) {}
+      if (spec.castsShadows !== undefined) try { lg.property('ADBE Casts Shadows').setValue(spec.castsShadows ? 1 : 0); } catch (e6) {}
+      if (isNum(spec.shadowDarkness)) try { lg.property('ADBE Light Shadow Darkness').setValue(spec.shadowDarkness); } catch (e7) {}
+      if (isNum(spec.shadowDiffusion)) try { lg.property('ADBE Light Shadow Diffusion').setValue(spec.shadowDiffusion); } catch (e8) {}
+      if (spec.bgVisible !== undefined) try { lg.property('ADBE Light Backgd Visible').setValue(spec.bgVisible ? 1 : 0); } catch (e9) {}
+      if (isNum(spec.bgOpacity)) try { lg.property('ADBE Light Backgd Opacity').setValue(spec.bgOpacity); } catch (e10) {}
+      if (isNum(spec.bgBlur)) try { lg.property('ADBE Light Backgd Blur').setValue(spec.bgBlur); } catch (e11) {}
+    }
+    return layer;
+  }
+
+  function ensureAdvanced3d(comp) {
+    try {
+      if (comp.renderer === 'ADBE Classic') comp.renderer = 'ADBE Advanced 3d';
+    } catch (e) {}
+  }
+
+  function addParametricMeshLayer(comp, spec) {
+    if (typeof comp.layers.addParametricMesh !== 'function' || typeof ParametricMeshType === 'undefined') {
+      throw new Error('ParametricMeshLayer requires After Effects 25.0+ Advanced 3D API');
+    }
+    ensureAdvanced3d(comp);
+    var shapeKey = String(spec.mesh || spec.shape || spec.kind || 'CUBE').toUpperCase();
+    var mType = ParametricMeshType[shapeKey];
+    if (mType === undefined) throw new Error('unknown parametric mesh type: ' + shapeKey);
+    var layer = comp.layers.addParametricMesh(spec.name || (shapeKey + ' ' + comp.numLayers), mType);
+
+    var GRP_MAP = {
+      CUBE: 'ADBE CubeMeshOptionsSGrp',
+      SPHERE: 'ADBE SphereMeshOptionsSGrp',
+      PLANE: 'ADBE PlaneMeshOptionsSGrp',
+      TORUS: 'ADBE TorusMeshOptionsSGrp',
+      CONE: 'ADBE ConeMeshOptionsSGrp',
+      CYLINDER: 'ADBE CylinderMeshOptionsSGrp'
+    };
+    var BEVEL_GRP_MAP = {
+      CUBE: 'ADBE CubeBevelOptionsSGrp',
+      CONE: 'ADBE ConeBevelBevelSGrp',
+      CYLINDER: 'ADBE CylinderBevelOptionsSGrp'
+    };
+
+    try {
+      var opts = layer.property(GRP_MAP[shapeKey]);
+      if (opts) {
+        if (isNum(spec.width || spec.w)) {
+          try { opts.property('ADBE CubeWidthStrm').setValue(spec.width || spec.w); } catch (ew) {}
+        }
+        if (isNum(spec.height || spec.h)) {
+          try { opts.property('ADBE CubeHeightStrm').setValue(spec.height || spec.h); } catch (eh) {}
+        }
+        if (isNum(spec.depth || spec.d)) {
+          try { opts.property('ADBE CubeDepthStrm').setValue(spec.depth || spec.d); } catch (ed) {}
+        }
+        if (isNum(spec.smoothingAngle)) {
+          try { opts.property('ADBE CubeSmoothingAngleStrm').setValue(spec.smoothingAngle); } catch (esa) {}
+        }
+        // Generic scan for other geometry options like radius/segments by key suffix
+        for (var pk = 1; pk <= opts.numProperties; pk++) {
+          var gp = opts.property(pk);
+          if (!gp) continue;
+          if (isNum(spec.radius) && gp.matchName.indexOf('Radius') >= 0 && gp.matchName.indexOf('Bevel') < 0) {
+            try { gp.setValue(spec.radius); } catch (er) {}
+          }
+          if (isNum(spec.segments) && gp.matchName.indexOf('Segment') >= 0) {
+            try { gp.setValue(spec.segments); } catch (esg) {}
+          }
+        }
+      }
+    } catch (em) {}
+
+    if (spec.bevel && BEVEL_GRP_MAP[shapeKey]) {
+      try {
+        var bgrp = layer.property(BEVEL_GRP_MAP[shapeKey]);
+        if (bgrp) {
+          for (var bk = 1; bk <= bgrp.numProperties; bk++) {
+            var bp = bgrp.property(bk);
+            if (!bp) continue;
+            if (isNum(spec.bevel.radius) && bp.matchName.indexOf('Radius') >= 0) try { bp.setValue(spec.bevel.radius); } catch (eb1) {}
+            if (isNum(spec.bevel.sides) && bp.matchName.indexOf('Side') >= 0) try { bp.setValue(spec.bevel.sides); } catch (eb2) {}
+          }
+        }
+      } catch (ebe) {}
+    }
+
+    return layer;
+  }
+
+  function applyGuides(comp, guides) {
+    if (!isArray(guides) || typeof comp.addGuide !== 'function' || typeof GuideOrientationType === 'undefined') return [];
+    var added = [];
+    for (var i = 0; i < guides.length; i++) {
+      var g = guides[i];
+      if (!g) continue;
+      var ori = String(g.orientation || 'vertical').toUpperCase() === 'HORIZONTAL'
+        ? GuideOrientationType.HORIZONTAL
+        : GuideOrientationType.VERTICAL;
+      var posType = (String(g.unit || 'pixel').toUpperCase().indexOf('PERCENT') >= 0 && typeof GuidePositionType !== 'undefined')
+        ? GuidePositionType.PERCENTAGE
+        : GuidePositionType.PIXEL;
+      var opts = {};
+      if (typeof g.locked === 'boolean') opts.locked = g.locked;
+      if (isArray(g.color)) opts.color = g.color;
+      try {
+        var idx = comp.addGuide(ori, posType, Number(g.position || 0), opts);
+        added.push({ index: idx, orientation: ori, position: Number(g.position || 0) });
+      } catch (eg) {
+        try {
+          // Some AE builds expect (orientation, position, GuideOptions) or (orientation, positionType, pos)
+          var idx2 = comp.addGuide(ori, Number(g.position || 0), opts);
+          added.push({ index: idx2, orientation: ori, position: Number(g.position || 0) });
+        } catch (eg2) {}
+      }
+    }
+    return added;
+  }
+
   /* ---------------------------------------------------------------- scene */
 
   function addLayerFromSpec(comp, spec) {
@@ -758,13 +1433,20 @@ var DSH = (function () {
     else if (type === 'shape') layer = addShapeLayer(comp, spec);
     else if (type === 'solid') layer = addSolidLayer(comp, spec);
     else if (type === 'null' || type === 'controller') layer = addNullLayer(comp, spec);
-    else if (type === 'footage' || type === 'image' || type === 'video') layer = addFootageLayer(comp, spec);
+    else if (type === 'adjustment') layer = addAdjustmentLayer(comp, spec);
+    else if (type === 'footage' || type === 'image' || type === 'video' || type === 'audio' || type === 'model' || type === 'svg') {
+      layer = addFootageLayer(comp, spec);
+    }
     else if (type === 'precomp') layer = addPrecompLayer(comp, spec);
+    else if (type === 'mesh' || type === 'parametricmesh' || type === '3dmesh') layer = addParametricMeshLayer(comp, spec);
+    else if (type === 'light') layer = addLightLayer(comp, spec);
+    else if (type === 'camera') layer = addCameraLayer(comp, spec);
     else throw new Error('unknown layer type: ' + type);
 
     if (spec.name) layer.name = spec.name;
     placeLayer(comp, layer, spec);
     applyBlend(layer, spec.blend);
+    applyCommonLayerFlags(layer, spec);
 
     if (type === 'text') {
       applyTypewriter(layer, spec);
@@ -780,10 +1462,24 @@ var DSH = (function () {
     if (isNum(spec.inPoint)) layer.inPoint = spec.inPoint;
     if (isNum(spec.outPoint)) layer.outPoint = spec.outPoint;
 
-    // `layer.index` is re-read here because adding layers re-stacks the comp;
-    // reporting the index captured at insertion would be stale for every layer
-    // except the newest.
-    return { name: layer.name, id: layer.id, index: layer.index, type: type };
+    return { name: layer.name, id: layer.id, index: layer.index, type: type, _layer: layer, _spec: spec };
+  }
+
+  function findBuiltLayer(comp, ref) {
+    if (ref === undefined || ref === null) return null;
+    if (isNum(ref)) {
+      try {
+        for (var i = 1; i <= comp.numLayers; i++) {
+          if (comp.layer(i).id === ref || comp.layer(i).index === ref) return comp.layer(i);
+        }
+      } catch (e) {}
+      return null;
+    }
+    var targetName = String(ref);
+    for (var j = 1; j <= comp.numLayers; j++) {
+      if (comp.layer(j).name === targetName) return comp.layer(j);
+    }
+    return null;
   }
 
   /**
@@ -793,6 +1489,16 @@ var DSH = (function () {
   function buildScene(scene) {
     scene = scene || {};
     if (scene.resetProject) resetProject();
+
+    if (isNum(scene.bitsPerChannel)) {
+      try { app.project.bitsPerChannel = scene.bitsPerChannel; } catch (eb) {}
+    }
+    if (scene.workingSpace) {
+      try { app.project.workingSpace = String(scene.workingSpace); } catch (ews) {}
+    }
+    if (typeof scene.linearizeWorkingSpace === 'boolean') {
+      try { app.project.linearizeWorkingSpace = scene.linearizeWorkingSpace; } catch (elws) {}
+    }
 
     var name = scene.name || 'Comp';
     var w = isNum(scene.width) ? scene.width : 1920;
@@ -815,6 +1521,25 @@ var DSH = (function () {
     comp.bgColor = rgb3(scene.background || '#000000');
     if (isNum(scene.workAreaStart)) comp.workAreaStart = scene.workAreaStart;
     if (isNum(scene.workAreaDuration)) comp.workAreaDuration = scene.workAreaDuration;
+    if (typeof scene.motionBlur === 'boolean') comp.motionBlur = scene.motionBlur;
+    if (isNum(scene.shutterAngle)) comp.shutterAngle = scene.shutterAngle;
+    if (isNum(scene.shutterPhase)) comp.shutterPhase = scene.shutterPhase;
+    if (typeof scene.frameBlending === 'boolean') comp.frameBlending = scene.frameBlending;
+    if (typeof scene.preserveNestedFrameRate === 'boolean') comp.preserveNestedFrameRate = scene.preserveNestedFrameRate;
+    if (scene.renderer) {
+      var RENDERER_ALIASES = {
+        classic: 'ADBE Calder',
+        advanced3d: 'ADBE Advanced 3d',
+        'advanced_3d': 'ADBE Advanced 3d',
+        calder: 'ADBE Calder',
+        ernst: 'ADBE Ernst',
+        cinema4d: 'ADBE Ernst'
+      };
+      var rKey = String(scene.renderer).toLowerCase().replace(/[\s-]+/g, '');
+      var rName = RENDERER_ALIASES[rKey] || String(scene.renderer);
+      try { comp.renderer = rName; } catch (er) {}
+    }
+    if (isArray(scene.guides)) applyGuides(comp, scene.guides);
 
     var built = [];
     var layers = scene.layers || [];
@@ -826,21 +1551,44 @@ var DSH = (function () {
       }
     }
 
+    // Pass 2: resolve parent & trackMatte relationships regardless of declaration order.
+    for (var p2 = 0; p2 < built.length; p2++) {
+      var rec = built[p2];
+      if (!rec || rec.error || !rec._layer || !rec._spec) continue;
+      var sp = rec._spec;
+      if (sp.parent !== undefined && sp.parent !== null) {
+        var par = findBuiltLayer(comp, sp.parent);
+        if (par && par !== rec._layer) {
+          try { rec._layer.parent = par; } catch (ep) {}
+        }
+      }
+      if (sp.trackMatte) {
+        var targetRef = typeof sp.trackMatte === 'object' ? (sp.trackMatte.layer || sp.trackMatte.target) : null;
+        var targetL = targetRef !== null ? findBuiltLayer(comp, targetRef) : null;
+        if (targetL && targetL !== rec._layer) {
+          try { applyTrackMatte(rec._layer, targetL, sp.trackMatte); } catch (etm) {}
+        }
+      }
+      delete rec._layer;
+      delete rec._spec;
+    }
+
     if (scene.camera) {
       try {
         var cam = comp.layers.addCamera(scene.camera.name || 'Camera', [w / 2, h / 2]);
-        if (scene.camera.position) cam.property(TRANSFORM).property('ADBE Position').setValue(scene.camera.position);
-        if (isNum(scene.camera.zoom)) cam.property('ADBE Camera Options Group').property('ADBE Camera Zoom').setValue(scene.camera.zoom);
+        configureCamera(cam, scene.camera);
       } catch (e3) {}
     }
 
-    // Re-index once the stack is final, so callers get the indices that
-    // actually address each layer now.
+    // Re-index once the stack is final.
     for (var b = 0; b < built.length; b++) {
       if (built[b].error) continue;
       try {
         for (var L = 1; L <= comp.numLayers; L++) {
-          if (comp.layer(L).name === built[b].name) { built[b].index = L; break; }
+          if (comp.layer(L).id === built[b].id || comp.layer(L).name === built[b].name) {
+            built[b].index = L;
+            break;
+          }
         }
       } catch (e5) {}
     }
@@ -852,6 +1600,7 @@ var DSH = (function () {
       height: comp.height,
       duration: comp.duration,
       frameRate: comp.frameRate,
+      renderer: (function () { try { return comp.renderer; } catch (e) { return ''; } })(),
       layers: built,
       layerCount: comp.numLayers
     };
@@ -1132,6 +1881,19 @@ var DSH = (function () {
   }
 
   function environment() {
+    var rsTemplates = [];
+    var omTemplates = [];
+    var renderersProbe = [];
+    try {
+      var c = app.project.items.addComp('__dsh_probe__', 16, 16, 1, 1, 1);
+      try { renderersProbe = c.renderers || []; } catch (er0) {}
+      var it = app.project.renderQueue.items.add(c);
+      try { rsTemplates = templateList(it); } catch (ers) {}
+      try { omTemplates = templateList(it.outputModule(1)); } catch (eom) {}
+      it.remove();
+      c.remove();
+    } catch (e) {}
+
     return {
       runtime: VERSION,
       version: app.version,
@@ -1141,17 +1903,12 @@ var DSH = (function () {
       os: $.os,
       engine: $.version,
       project: app.project.file ? app.project.file.fsName : null,
+      bitsPerChannel: (function () { try { return app.project.bitsPerChannel; } catch (eb) { return 8; } })(),
+      workingSpace: (function () { try { return app.project.workingSpace || ''; } catch (ew) { return ''; } })(),
+      renderers: renderersProbe,
       items: app.project.numItems,
-      templates: (function () {
-        try {
-          var c = app.project.items.addComp('__dsh_probe__', 16, 16, 1, 1, 1);
-          var it = app.project.renderQueue.items.add(c);
-          var names = templateList(it.outputModule(1));
-          it.remove();
-          c.remove();
-          return names;
-        } catch (e) { return []; }
-      })()
+      rsTemplates: rsTemplates,
+      templates: omTemplates
     };
   }
 
@@ -1175,6 +1932,21 @@ var DSH = (function () {
     addEffect: addEffect,
     animate: animate,
     resolveProp: resolveProp,
+    placeLayer: placeLayer,
+    applyBlend: applyBlend,
+    applyMasks: applyMasks,
+    applyTrackMatte: applyTrackMatte,
+    applyLayerStyles: applyLayerStyles,
+    applyPbrMaterials: applyPbrMaterials,
+    applyCommonLayerFlags: applyCommonLayerFlags,
+    setTextDocument: setTextDocument,
+    applyVariableAxes: applyVariableAxes,
+    addParametricMeshLayer: addParametricMeshLayer,
+    addLightLayer: addLightLayer,
+    addAdjustmentLayer: addAdjustmentLayer,
+    configureCamera: configureCamera,
+    applyGuides: applyGuides,
+    EFFECTS: EFFECTS,
     render: render,
     saveProject: saveProject,
     openProject: openProject,

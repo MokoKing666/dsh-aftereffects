@@ -21,3 +21,10 @@
         jobTimeoutMs: 900000
         # The headless instance exits by itself after this long.
         keepAliveMs: 1800000
+        # Return ImageBlock attachments directly in ae_capture_preview when model accepts images.
+        inlinePreviewImages: true
+        # Allow ae_toolchain CLI escalation when native AE / MCP capabilities reach a limit.
+        enableCliEscalation: true
+        # Optional explicit paths for ffmpeg / ffprobe (empty = auto-detect).
+        ffmpegPath: ''
+        ffprobePath: ''

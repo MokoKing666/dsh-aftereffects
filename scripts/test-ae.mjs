@@ -19,6 +19,8 @@ import { AeBridge, locate } from '../lib/bridge.js'
 import { buildWav } from '../test/fixtures/wav-fixtures.mjs'
 import { buildContactSheet } from '../lib/contact-sheet.js'
 import { analyzeWav } from '../lib/wav.js'
+import { discoverToolchain, probeMedia, transcodeWithFfmpeg } from '../lib/toolchain.js'
+import { diffPreviewBundles, writePreviewBundle } from '../lib/preview-bundle.js'
 
 const results = []
 const ok = (name, detail) => { results.push({ name, status: 'pass', detail }); console.log(`  PASS     ${name}${detail ? ` — ${detail}` : ''}`) }
@@ -300,6 +302,154 @@ try {
   /* ------------------------------------- 18. 无未保存工程时拒绝保护 */
   const guard = await bridge.runtime('pro:capabilities', {})
   guard.headless === true ? ok('能力预检如实报告无界面模式', '') : skip('能力预检', '')
+
+  /* -------------------- 19. AE 25-27 3D Mesh / Lights / BoxText / Guides */
+  const scene3d = await bridge.runtime('buildScene', {
+    name: 'V4Scene3D',
+    width: 640,
+    height: 360,
+    fps: 30,
+    duration: 2,
+    renderer: 'advanced3d',
+    motionBlur: true,
+    guides: [{ orientation: 'vertical', position: 320, unit: 'pixel' }],
+    layers: [
+      { type: 'solid', name: 'BG3D', color: '#111622' },
+      { type: 'light', name: 'KeyPt', lightType: 'POINT', intensity: 140, color: '#ffffff', x: 240, y: 120, z: -400 },
+      {
+        type: 'mesh',
+        name: 'Cube3D',
+        mesh: 'CUBE',
+        width: 120,
+        height: 120,
+        depth: 120,
+        bevel: { radius: 8, sides: 2 },
+        x: 320,
+        y: 180,
+        z: 0,
+        material: { baseColor: '#4c8dff', roughness: 0.25, metallic: 0.7 },
+        animate: [{ property: 'ADBE Transform Group.ADBE Rotate Y', from: -20, to: 30, start: 0, end: 1.5, ease: 'both' }],
+      },
+      {
+        type: 'text',
+        name: 'BoxTxt',
+        text: 'V4 AE 27.0',
+        boxText: [420, 100],
+        size: 36,
+        color: '#ffffff',
+        x: 320,
+        y: 300,
+        characterRanges: [{ start: 0, end: 2, color: '#ffcc33', fauxBold: true }],
+      },
+      {
+        type: 'shape',
+        name: 'MatteShape',
+        shape: 'polystar',
+        pointsCount: 6,
+        outerRadius: 70,
+        innerRadius: 35,
+        fill: '#ffffff',
+        x: 110,
+        y: 90,
+        repeater: { copies: 2, rotation: 15 },
+      },
+      {
+        type: 'solid',
+        name: 'MatteTarget',
+        color: '#22c55e',
+        w: 140,
+        h: 140,
+        x: 110,
+        y: 90,
+        trackMatte: { layer: 'MatteShape', type: 'alpha' },
+        masks: [{ rect: [10, 10, 120, 120], feather: [6, 6] }],
+      },
+    ],
+  })
+  const hasMesh = (scene3d.layers ?? []).some((l) => l.name === 'Cube3D' && !l.error)
+  const validRenderer = ['ADBE Advanced 3d', 'ADBE Calder', 'ADBE Ernst'].includes(scene3d.renderer)
+  hasMesh && validRenderer && scene3d.layerCount === 6
+    ? ok('AE 27 ParametricMesh 3D + Light + BoxText + TrackMatte + Guides', `renderer=${scene3d.renderer}, layers=${scene3d.layerCount}`)
+    : bad('AE 27 3D 场景', JSON.stringify(scene3d))
+
+  /* -------------------------------------- 20. app.fonts + variable axes */
+  const fonts = await bridge.runtime('domain:fontsOp', { action: 'list', limit: 20 })
+  fonts.supported && fonts.totalInstalled > 0
+    ? ok('app.fonts.allFonts 检索', `已装 ${fonts.totalInstalled} 字体，返回 ${fonts.returned}`)
+    : bad('字体检索', JSON.stringify(fonts))
+
+  /* ----------------------- 21. JSON Effect Recipe (headless FFX alternative) */
+  const recSaved = await bridge.runtime('domain:recipeOp', { action: 'extract', comp: 'Integration', layerName: 'BG' })
+  const recApplied = recSaved.effects?.length > 0
+    ? await bridge.runtime('domain:recipeOp', { action: 'apply', comp: 'V4Scene3D', layerName: 'BG3D', recipe: recSaved })
+    : null
+  recApplied && recApplied.applied?.length > 0
+    ? ok('无头安全 JSON 特效配方提取与回放', `回放 ${recApplied.applied.length} 个特效`)
+    : bad('JSON 配方', JSON.stringify({ recSaved, recApplied }))
+
+  /* --------------------------- 22. preview-bundle/v1 + pixel diff verification */
+  const p0 = join(workDir, 'v4_t0.png')
+  const p1 = join(workDir, 'v4_t1.png')
+  await bridge.runtime('pro:capturePreview', { comp: 'V4Scene3D', output: p0, time: 0, longEdge: 480 })
+  await bridge.runtime('pro:capturePreview', { comp: 'V4Scene3D', output: p1, time: 1.5, longEdge: 480 })
+  const bundle = writePreviewBundle({
+    workDir,
+    target: 'V4Scene3D',
+    command: 'test-ae preview capture',
+    heroPath: p1,
+    galleryPaths: [p0, p1],
+  })
+  const diffRes = diffPreviewBundles(p0, p1, join(workDir, 'v4_diff.png'))
+  existsSync(bundle._manifest_path) && !diffRes.identical && diffRes.maxDelta > 0
+    ? ok('preview-bundle/v1 + 像素变化回归校验', `bundle=${bundle.bundleId}, mae=${diffRes.mae}, changed=${(diffRes.changedRatio * 100).toFixed(1)}%`)
+    : bad('preview-bundle / diff', JSON.stringify({ bundle: bundle.bundleId, diffRes }))
+
+  /* --------------- 23. CLI Escalation: aerender -mp + ffmpeg MP4 + ffprobe */
+  const v4Proj = join(workDir, 'v4_render.aep')
+  await bridge.runtime('saveProject', { path: v4Proj })
+  const rqTemplates = await bridge.runtime('domain:rqOp', { action: 'list_templates' })
+  const omList = rqTemplates.omTemplates || []
+  const omMaster = omList.find((t) => /^(高品质|无损|High Quality|Lossless)$/i.test(t.trim()))
+    || omList.find((t) => /H\.264/i.test(t))
+  const chain = discoverToolchain()
+  // Stop headless AfterFX daemon before invoking standalone `aerender.exe -mp`
+  // so Windows AE does not block on single-instance contention.
+  await bridge.stop()
+  if (chain.tools.aerender && omMaster) {
+    const isH264 = /H\.264/i.test(omMaster)
+    const masterOut = join(workDir, isH264 ? 'aerender_raw.mp4' : 'aerender_master.mov')
+    const aeRenderRes = await bridge.runAerender({
+      projectPath: v4Proj,
+      compName: 'V4Scene3D',
+      outputPath: masterOut,
+      omTemplate: omMaster,
+      startFrame: 0,
+      endFrame: 9,
+      multiprocess: true,
+      timeoutMs: 180_000,
+    })
+    const actualMaster = aeRenderRes.outputPath || masterOut
+    if (aeRenderRes.ok && existsSync(actualMaster) && statSync(actualMaster).size > 0) {
+      ok('aerender -mp 多帧渲染实测', `0..9 帧 (${omMaster}) ${statSync(actualMaster).size}B · ${(aeRenderRes.ms / 1000).toFixed(1)}s`)
+      if (chain.tools.ffmpeg) {
+        const mp4Out = join(workDir, 'v4_final.mp4')
+        const ff = await transcodeWithFfmpeg({
+          input: actualMaster,
+          output: mp4Out,
+          preset: 'mp4_h264',
+        })
+        ff.ok && ff.verification?.streams?.some((s) => s.type === 'video' && s.codec === 'h264')
+          ? ok('CLI 切档 FFmpeg H.264 + FFprobe 流校验', `${ff.verification.bytes}B h264 ${ff.verification.streams[0].width}x${ff.verification.streams[0].height} dur=${ff.verification.duration}s`)
+          : bad('FFmpeg / FFprobe 校验', JSON.stringify(ff))
+      } else {
+        skip('FFmpeg MP4 转码', 'ffmpeg 未安装')
+      }
+    } else {
+      bad('aerender -mp', `未生成输出文件 ${actualMaster}`)
+    }
+  } else {
+    skip('aerender -mp', `aerender=${chain.tools.aerender || 'none'} om=${omMaster || 'none'}`)
+  }
 
 } catch (error) {
   bad('集成测试中止', `${error.code ?? ''} ${error.message}`.trim())

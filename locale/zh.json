@@ -1,7 +1,147 @@
 {
   "meta": {
     "title": "After Effects",
-    "description": "在对话里直接驱动 Adobe After Effects：按声明式场景文档或内置动效模板建合成，再渲染成 MP4、PNG 序列或静帧。提供 ae_status / ae_compose / ae_template / ae_render 四个工具。需要本机装有 After Effects；插件会拉起一个无界面实例，空闲后自行退出。",
+    "description": "面向 Adobe After Effects 25–27 全能版 DSH 插件（24 个工具 + CLI-Anything 双擎协同）：平时优先原生结构化工具直出 3D 参数化网格、IBL 环境光、可变字体、遮罩/TrackMatte、50+ 特效、第三方插件参数反射、ImageBlock 直接看图与 aerender 多帧渲染；遇到现代 MP4/GIF 转码、ffprobe 验流、批量数据裂变或跨软件 cli-anything-* 协作时无缝切 CLI 破局。",
     "detail": "docs/DETAIL.zh.md"
+  },
+  "config": {
+    "enabled": {
+      "label": "启用插件",
+      "description": "是否注册 dsh-aftereffects 的 24 个工具、捆绑技能与系统提示。"
+    },
+    "executable": {
+      "label": "AE 可执行文件路径",
+      "description": "留空则自动探测本机最新版 Adobe After Effects（AfterFX.exe / AfterFX）。"
+    },
+    "workDir": {
+      "label": "运行工作目录",
+      "description": "放置无界面队列任务、缓存、检查点与 Preview Bundle 的目录；留空默认使用用户目录。"
+    },
+    "launchTimeoutMs": {
+      "label": "启动超时（毫秒）",
+      "description": "首次拉起无界面 AE 进程的最大等待时长，默认 120000。"
+    },
+    "jobTimeoutMs": {
+      "label": "单任务超时（毫秒）",
+      "description": "单个桥接调用（含内置渲染等待）的最长超时时长，默认 900000。"
+    },
+    "keepAliveMs": {
+      "label": "空闲保活时间（毫秒）",
+      "description": "无界面 AE 守护进程空闲后自动退出的时长，默认 1800000。"
+    },
+    "inlinePreviewImages": {
+      "label": "预览图直接上屏（ImageBlock）",
+      "description": "多模态模型支持图片输入时，ae_capture_preview 直接返回原生 ImageBlock，免除二次调图。"
+    },
+    "enableCliEscalation": {
+      "label": "允许 CLI-Anything 切档破局",
+      "description": "当原生 AE/MCP 能力到达边界时，允许 ae_toolchain 与 dsh-ae CLI 调用本机已发现的 ffmpeg/ffprobe/aerender/cli-anything-* 工具协同完成。"
+    },
+    "ffmpegPath": {
+      "label": "FFmpeg 路径（可选）",
+      "description": "留空则自动搜索 PATH 及常用命令行目录。"
+    },
+    "ffprobePath": {
+      "label": "FFprobe 路径（可选）",
+      "description": "留空则自动根据 FFmpeg 位置或 PATH 探测。"
+    }
+  },
+  "tools": {
+    "ae_status": {
+      "title": "环境状态与能力检查",
+      "description": "检查 AE 安装、无界面守护状态、版本、3D 渲染器与内置模板，或启停后台实例。"
+    },
+    "ae_compose": {
+      "title": "声明式全能场景合成",
+      "description": "从 JSON 一键构建合成：2D/3D 图层、ParametricMesh 3D、Environment IBL 光照、可变字体与局部变量排版、遮罩/TrackMatte、中继器/渐变图形、Guides、OCIO 色深与 50+ 特效。"
+    },
+    "ae_template": {
+      "title": "商业动效模板直出",
+      "description": "按内置 2D/3D 动效模板与 5 套主题快速出片，自带同层替换前自动备份门禁。"
+    },
+    "ae_render": {
+      "title": "合成渲染与单帧直出",
+      "description": "将合成导出为 MP4、MOV、PNG 序列或单帧静帧 PNG，并与 ffmpeg CLI 管线衔接。"
+    },
+    "ae_run_script": {
+      "title": "ES3 脚本逃生舱",
+      "description": "在发送前完成严格 ES3 语法与写操作备份门禁后执行任意 ExtendScript DOM 脚本。"
+    },
+    "ae_layers": {
+      "title": "图层清单与稳定 ID 检索",
+      "description": "按合成、类型与名称过滤返回不可变 Layer.id、3D/遮罩/父子级/TrackMatte 状态。"
+    },
+    "ae_query": {
+      "title": "属性树与表达式只读查询",
+      "description": "按 matchName 点路径读取真实关键帧、表达式、字距范围与属性元数据。"
+    },
+    "ae_set": {
+      "title": "属性写值与表达式挂载",
+      "description": "按稳定 matchName 或 index 设值、挂载 ES3 表达式并拦截 CUSTOM_VALUE 黑盒写入。"
+    },
+    "ae_animate": {
+      "title": "缓动关键帧编排器",
+      "description": "写入关键帧、贝塞尔时间缓动与空间切线，自动生成专业动效曲线。"
+    },
+    "ae_scan_effects": {
+      "title": "全量已装特效与渲染器扫描",
+      "description": "扫描原生与全部第三方插件（Trapcode/Saber/Neat 等）真实 matchName 及可用 3D 渲染器。"
+    },
+    "ae_inspect_plugin_params": {
+      "title": "第三方插件参数黑盒穿透",
+      "description": "实时试挂任意插件并抽取全部可读/只读/CUSTOM_VALUE 参数树，零猜测调参。"
+    },
+    "ae_apply_ffx_preset": {
+      "title": "预设边界与配方提示",
+      "description": "在无头模式下精准拦截崩溃原语并引导至安全 ES3 JSON 特效配方或显式预设提示。"
+    },
+    "ae_capture_preview": {
+      "title": "视觉审片抓帧与直出",
+      "description": "抓取单帧、多帧或网格 Contact Sheet，支持多模态 ImageBlock 直接上屏审片。"
+    },
+    "ae_essential_graphics": {
+      "title": "基本图形与响应式时间绑定",
+      "description": "向基本图形面板暴露参数、配置 Protected Regions 保护区并管理嵌套 Master Properties。"
+    },
+    "ae_audio_markers": {
+      "title": "零依赖音频鼓点打标",
+      "description": "纯 Node RIFF/WAV 瞬态与 BPM 分析后向合成或音频层写入卡点标记。"
+    },
+    "ae_auto_fit_text": {
+      "title": "自适应文本框防溢出",
+      "description": "结合真实 sourceRectAtTime 与坐标映射自动调节字号和行距匹配底栏框。"
+    },
+    "ae_checkpoint": {
+      "title": "四闸门工程快照与回滚",
+      "description": "创建、校验（AE 魔法头 + SHA-256）、对比与恢复 .aep 检查点快照。"
+    },
+    "ae_project": {
+      "title": "工程生命周期与资产管理",
+      "description": "打开/保存/重置工程、导入音视频/SVG/.glb/.obj、检索条目、重链离线素材与配置 8/16/32bpc 工作色彩空间。"
+    },
+    "ae_comp_ops": {
+      "title": "合成与工作流精调",
+      "description": "创建/修改/复制/删除合成、切换 Advanced 3D/Calder 渲染器、管理参考线 Guides、时间标记与一键预合成。"
+    },
+    "ae_layer_ops": {
+      "title": "单层精雕与 3D/遮罩/材质控制",
+      "description": "精细增删改排图层、父子级绑定、TrackMatte、贝塞尔遮罩、Layer Styles 与 3D Mesh PBR 材质调校。"
+    },
+    "ae_fonts": {
+      "title": "字体库与 Variable Fonts 排版",
+      "description": "检索本机全量字体、查看可变字体轴设计范围、绑定可变轴并设置局部变量字符/段落样式。"
+    },
+    "ae_render_queue": {
+      "title": "渲染队列与 aerender 多帧渲染",
+      "description": "枚举系统模板、增改渲染队列，并拉起 aerender -mp 多帧后台进程加媒体检验。"
+    },
+    "ae_preview_bundle": {
+      "title": "CLI-Anything 预览包与无头配方",
+      "description": "生成/管理标准 preview-bundle/v1、计算双版像素 MAE/PSNR Diff，并安全存取 JSON 特效配方。"
+    },
+    "ae_toolchain": {
+      "title": "CLI-Anything 跨软件协同与破局路由",
+      "description": "MCP/原生工具做不到时一键切 CLI：探测外部工具链、FFmpeg MP4/GIF 压制、FFprobe 验片、JSON 批量渲染与 cli-anything-* 协同。"
+    }
   }
 }

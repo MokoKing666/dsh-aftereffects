@@ -848,10 +848,62 @@ var DSH_PRO = (function () {
     var exposed = 0;
     try { exposed = comp.motionGraphicsTemplateControllerCount; } catch (e3) {}
 
+    if (opts.egpName) {
+      try { comp.motionGraphicsTemplateName = String(opts.egpName); } catch (e4) {}
+    }
+
+    var protectedAdded = [];
+    if (opts.protectedRegion && typeof MarkerValue !== 'undefined') {
+      var regions = (opts.protectedRegion instanceof Array) ? opts.protectedRegion : [opts.protectedRegion];
+      for (var r = 0; r < regions.length; r++) {
+        var rg = regions[r];
+        if (!rg) continue;
+        try {
+          var mv = new MarkerValue(String(rg.comment || 'Protected'));
+          if (rg.duration !== undefined) mv.duration = Number(rg.duration);
+          if ('protectedRegion' in mv) mv.protectedRegion = true;
+          comp.markerProperty.setValueAtTime(Number(rg.time || 0), mv);
+          protectedAdded.push({ time: Number(rg.time || 0), duration: Number(rg.duration || 0) });
+        } catch (ep) {}
+      }
+    }
+
+    var masterResult = null;
+    if (opts.masterOverrides && typeof opts.masterOverrides === 'object') {
+      try {
+        var mGrp = layer.property('ADBE Layer Overrides');
+        if (mGrp) {
+          var updated = [];
+          for (var mk in opts.masterOverrides) {
+            if (!opts.masterOverrides.hasOwnProperty(mk)) continue;
+            var mp = null;
+            try { mp = mGrp.property(mk); } catch (em0) {}
+            if (!mp) {
+              for (var mi = 1; mi <= mGrp.numProperties; mi++) {
+                if (mGrp.property(mi).name === mk || mGrp.property(mi).matchName === mk) {
+                  mp = mGrp.property(mi);
+                  break;
+                }
+              }
+            }
+            if (mp) {
+              try {
+                mp.setValue(opts.masterOverrides[mk]);
+                updated.push(mp.name);
+              } catch (em1) {}
+            }
+          }
+          masterResult = { count: mGrp.numProperties, updated: updated };
+        }
+      } catch (em2) {}
+    }
+
     return {
       comp: { id: comp.id, name: comp.name },
       layer: { id: layer.id, name: layer.name },
       controllerCount: exposed,
+      protectedRegions: protectedAdded,
+      masterProperties: masterResult,
       results: results
     };
   }
@@ -1698,7 +1750,10 @@ var DSH_PRO = (function () {
       try { rec.threeD = !!l.threeDLayer; } catch (e4) {}
       try { rec.inPoint = l.inPoint; rec.outPoint = l.outPoint; rec.startTime = l.startTime; } catch (e5) {}
       try { rec.effects = l.property('ADBE Effect Parade').numProperties; } catch (e6) { rec.effects = 0; }
+      try { rec.masks = l.property('ADBE Mask Parade').numProperties; } catch (e6m) { rec.masks = 0; }
       try { rec.parent = l.parent ? { id: l.parent.id, name: l.parent.name } : null; } catch (e7) { rec.parent = null; }
+      try { rec.hasTrackMatte = !!l.hasTrackMatte; } catch (e7t) {}
+      try { if (l.trackMatteLayer) rec.trackMatteLayer = { id: l.trackMatteLayer.id, name: l.trackMatteLayer.name }; } catch (e7l) {}
       try { rec.source = l.source ? l.source.name : null; } catch (e8) {}
 
       // Transform snapshot 鈥?the common case for a caller deciding what to change.
@@ -1716,7 +1771,8 @@ var DSH_PRO = (function () {
 
     return {
       comp: { id: comp.id, name: comp.name, width: comp.width, height: comp.height,
-        duration: comp.duration, frameRate: comp.frameRate },
+        duration: comp.duration, frameRate: comp.frameRate,
+        renderer: (function () { try { return comp.renderer; } catch (e) { return ''; } })() },
       layerCount: comp.numLayers,
       returned: rows.length,
       layers: rows
@@ -1725,11 +1781,13 @@ var DSH_PRO = (function () {
 
   function layerType(l) {
     try {
+      if (typeof ParametricMeshLayer !== 'undefined' && l instanceof ParametricMeshLayer) return 'mesh';
       if (l instanceof TextLayer) return 'text';
       if (l instanceof ShapeLayer) return 'shape';
       if (l instanceof CameraLayer) return 'camera';
       if (l instanceof LightLayer) return 'light';
       if (l.nullLayer === true) return 'null';
+      if (l.adjustmentLayer === true) return 'adjustment';
       try { if (l.property('ADBE Audio Group')) return l.source ? 'av' : 'audio'; } catch (e0) {}
       if (l.source) return 'footage';
       return 'solid';
@@ -1768,6 +1826,8 @@ var DSH_PRO = (function () {
     runGuarded: runGuarded,
     resolveLayer: resolveLayer,
     resolveComp: resolveComp,
+    layerById: layerById,
+    resolveLayerProperty: resolveLayerProperty,
     // exported for the daemon's own introspection
     propTypeName: propTypeName,
     valueTypeName: valueTypeName

@@ -1,27 +1,49 @@
 {
   "name": "dsh-aftereffects",
-  "version": "3.0.1",
-  "description": "Commercial AE template toolkit: drive After Effects from DeepSeek Harness to build compositions, scan installed effects, inspect plugin parameters, capture previews, bind Essential Graphics controllers, mark audio beats, and gate destructive edits behind verified project checkpoints.",
+  "version": "4.0.0",
+  "description": "AE 25-27 full-stack DSH agent plugin with MCP/Tool-First priority and seamless CLI-Anything escalation: Parametric 3D Mesh & IBL lights, variable fonts, masks/track mattes, 50+ effects, aerender MFR, ImageBlock previews, preview-bundle/v1, Four-Gate checkpoints, and cross-CLI orchestration (FFmpeg/ffprobe/cli-anything-*).",
   "type": "module",
   "main": "index.js",
+  "icon": "./icon.svg",
+  "bin": {
+    "dsh-ae": "./bin/dsh-ae.mjs",
+    "dsh-aftereffects": "./bin/dsh-ae.mjs",
+    "cli-anything-aftereffects": "./bin/dsh-ae.mjs"
+  },
   "exports": {
     ".": "./index.js",
     "./bridge": "./lib/bridge.js",
     "./templates": "./lib/templates.js",
+    "./toolchain": "./lib/toolchain.js",
+    "./preview-bundle": "./lib/preview-bundle.js",
+    "./tool-def": "./lib/tool-def.js",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./cordis.yml": "./cordis.yml",
     "./locale/*.json": "./locale/*.json",
+    "./locale/*.yml": "./locale/*.yml",
     "./icon": "./icon.svg",
+    "./SKILL.md": "./SKILL.md",
     "./package.json": "./package.json"
   },
   "files": [
     "index.js",
+    "bin",
     "lib",
     "locale/*.json",
-    "docs/DETAIL.md",
-    "docs/DETAIL.zh.md",
-    "docs/preview.svg",
+    "locale/*.yml",
+    "docs",
+    "assets",
     "icon.svg",
     "cordis.patch.yml",
+    "cordis.yml",
+    "SKILL.md",
+    "TEST.md",
+    "UPGRADE-2.0.md",
+    "UPGRADE-3.0.md",
+    "UPGRADE-4.0.md",
+    "PUBLISHING.md",
     "README.md",
+    "screenshots.json",
     "LICENSE"
   ],
   "keywords": [
@@ -31,9 +53,14 @@
     "after-effects",
     "adobe",
     "extendscript",
+    "cli-anything",
     "motion-graphics",
+    "3d-mesh",
+    "variable-fonts",
     "video",
     "render",
+    "aerender",
+    "ffmpeg",
     "mp4",
     "template",
     "animation",
@@ -41,22 +68,33 @@
     "motion-graphics-template",
     "mogrt",
     "essential-graphics",
+    "preview-bundle",
     "ffx",
     "effect-scan",
     "es3"
   ],
   "engines": {
-    "node": ">=18"
+    "node": ">=18",
+    "dsh": ">=0.2.0-rc.2 <0.3.0-0"
   },
   "dsh": {
+    "manifestVersion": 1,
     "bundle": {
-      "patch": "./cordis.patch.yml"
+      "patch": "./cordis.patch.yml",
+      "platforms": [
+        "win32",
+        "darwin"
+      ]
     }
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": ">=4.0.0 <5.0.0"
   },
-  "peerDependenciesMeta": {},
+  "peerDependenciesMeta": {
+    "@deepseek-ai/cordis": {
+      "optional": true
+    }
+  },
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -71,8 +109,12 @@
   },
   "scripts": {
     "build": "node scripts/build.mjs",
+    "check:spec": "node scripts/check-spec.mjs",
+    "docs:gen": "node lib/docs-gen.js",
+    "cli": "node bin/dsh-ae.mjs",
     "test": "node scripts/test.mjs",
     "test:unit": "node --test test/*.test.mjs",
+    "test:cli": "node --test test/cli-toolchain.test.mjs",
     "test:ae": "node scripts/test-ae.mjs",
     "audit": "node scripts/build.mjs"
   }
