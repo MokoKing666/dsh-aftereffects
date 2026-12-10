@@ -54,6 +54,18 @@
       },
       "versions": [
         {
+          "version": "4.0.0",
+          "publishTimestamp": 1796869200,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/MokoKing666/dsh-aftereffects",
+            "commit": "2fa0b8e87e98e78d58b4450d0ea3a3f79512b33f"
+          },
+          "engines": {
+            "dsh": ">=0.2.0-rc.2 <0.3.0-0"
+          }
+        },
+        {
           "version": "3.0.1",
           "publishTimestamp": 1795080379,
           "source": {
