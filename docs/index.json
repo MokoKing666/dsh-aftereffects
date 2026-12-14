@@ -59,7 +59,7 @@
           "source": {
             "type": "git",
             "url": "https://github.com/MokoKing666/dsh-aftereffects",
-            "commit": "2fa0b8e87e98e78d58b4450d0ea3a3f79512b33f"
+            "commit": "f9553dc0ca58b80a34fbcd0212951a237c6e9253"
           },
           "engines": {
             "dsh": ">=0.2.0-rc.2 <0.4.0-0"
