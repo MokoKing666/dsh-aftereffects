@@ -116,7 +116,7 @@ like this (`icon` may be a relative path or a base64 data URL ≤ 32 KiB):
             "url": "https://github.com/MokoKing666/dsh-aftereffects",
             "commit": "<40-hex commit SHA of the pushed HEAD>"
           },
-          "engines": { "dsh": ">=0.2.0-rc.2" }
+          "engines": { "dsh": ">=0.2.0-rc.2 <0.4.0-0" }
         }
       ]
     }

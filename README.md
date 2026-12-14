@@ -7,7 +7,7 @@
 **1000 万以内最好的 DeepSeek Harness (DSH) After Effects 智能体插件**  
 **从被看不起，到看不懂，到彻底追不上 · 绝对对得起“那四个字”**
 
-[![Version](https://img.shields.io/badge/version-4.0.0-4c8dff?style=flat-square)](https://github.com/MokoKing666/dsh-aftereffects/releases/tag/v4.0.0)
+[![Version](https://img.shields.io/badge/version-4.0.1-4c8dff?style=flat-square)](https://github.com/MokoKing666/dsh-aftereffects/releases/tag/v4.0.1)
 [![After Effects](https://img.shields.io/badge/After%20Effects-25%20%7C%2026%20%7C%2027.0-9999ff?style=flat-square)](https://github.com/MokoKing666/dsh-aftereffects)
 [![Tools](https://img.shields.io/badge/Tools-24-00c48c?style=flat-square)](docs/TOOLS.md)
 [![Zero Dependencies](https://img.shields.io/badge/Runtime%20Deps-0-success?style=flat-square)](package.json)
@@ -55,7 +55,7 @@ flowchart LR
 
 ### 参数直接摊桌面上对比，高下立判
 
-| 对比维度 | 市面常规官方 / 第三方 AE MCP | `dsh-aftereffects v4.0.0` |
+| 对比维度 | 市面常规官方 / 第三方 AE MCP | `dsh-aftereffects v4.0.1` |
 | :--- | :--- | :--- |
 | **执行上限** | 单通道死胡同，原生接口没有就直接报错摊手 | **MCP-First + CLI-Anything 双擎切档**：具备 23 个结构化工具高速直出、摸到天花板一秒切第 24 号王牌 **`ae_toolchain`** 与独立 CLI 接管的能力，**突破行业所有单软件 MCP 边界！** |
 | **AE 25–27 代际战力** | 还停留在 2D 文字和基础变换年代 | **具备驾驭 AE 27.0 全量最新特性的能力**：实机验证 **`ParametricMeshLayer` + PBR 材质**、**`ENVIRONMENT` IBL 环境光**、景深光斑相机、**Variable Fonts 可变字体轴**、`characterRanges`、Polystar/Repeater、`TrackMatte`、`Guides`、32bpc 色深！ |
@@ -198,7 +198,7 @@ node bin/dsh-ae.mjs preview diff ./before.png ./after.png --out ./diff.png --jso
 | 检验项目 | 执行命令 | 实测战绩 |
 | :--- | :--- | :--- |
 | 构建与 ES3 安检 | `node scripts/build.mjs` | 通过（34 文件洁净，4 份 `.jsx` 严格 ES3 零违规，24 工具全绿） |
-| DSH 规范校验 | `node scripts/check-spec.mjs` | 通过（`engines.dsh`、`cordis`、`locale` 互校、文档同步与严格 JSON Schema 子集） |
+| DSH 规范校验 | `node scripts/check-spec.mjs` | 通过（支持 DSH `0.2.x` & `0.3.0-rc`：`engines.dsh`、`cordis 4.x`、`locale` 互校、文档同步与严格 JSON Schema 子集） |
 | 单元与 CLI 套件 | `node --test test/*.test.mjs` | **169 passed / 0 failed** |
 | **真机 AE 27 E2E** | `node scripts/test-ae.mjs` | **34 passed / 0 failed / 1 not run**（`AfterFX 27.0x78`：1,106 特效、810 字体、`ADBE Advanced 3d` ParametricMesh + PBR + 点光源 + BoxText + TrackMatte + Guides、`aerender -mp` + `ffmpeg` H.264 + `ffprobe` 校验） |
 

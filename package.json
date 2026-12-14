@@ -1,6 +1,6 @@
 {
   "name": "dsh-aftereffects",
-  "version": "4.0.0",
+  "version": "4.0.1",
   "description": "AE 25-27 full-stack DSH agent plugin with MCP/Tool-First priority and seamless CLI-Anything escalation: Parametric 3D Mesh & IBL lights, variable fonts, masks/track mattes, 50+ effects, aerender MFR, ImageBlock previews, preview-bundle/v1, Four-Gate checkpoints, and cross-CLI orchestration (FFmpeg/ffprobe/cli-anything-*).",
   "type": "module",
   "main": "index.js",
@@ -76,7 +76,7 @@
   ],
   "engines": {
     "node": ">=18",
-    "dsh": ">=0.2.0-rc.2 <0.3.0-0"
+    "dsh": ">=0.2.0-rc.2 <0.4.0-0"
   },
   "dsh": {
     "manifestVersion": 1,

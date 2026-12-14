@@ -21,11 +21,13 @@
 - **现代文字与图形**：`boxText: [w, h]`、`characterRanges`、`paragraphRanges`、`variableAxes`、`perCharacter3D`；`polystar`、`repeater`、`gradientFill` / `gradientStroke`、`dashPattern`、`roundCorners`、`wigglePaths`、`trimStart` / `trimOffset`；
 - **合成与层控制**：`threeD`、`parent`、`trackMatte`、`masks`、`adjustment`、`layerStyles`、`guides`、`bitsPerChannel`、`workingSpace`；内置特效词典由 24 项扩至 **50+ 项**（含 Lumetri Color、OCIO Color Space Transform、Fractal Noise、Turbulent Displace、Keylight 等）。
 
-### 3. DeepSeek Harness (DSH 0.2.x) 规范深度对齐
+### 3. DeepSeek Harness (DSH 0.2.x & 0.3.0-rc) 规范深度对齐
 - `ae_capture_preview`：检测到支持视觉输入的模型与 `attachments` 服务时直接回传原生 **`ImageBlock`** 上屏，纯文本或单测环境下自动平滑降级；
-- `SKILL.md`：通过可选 `skills` 服务自动注册捆绑技能，并在 `systemPrompt` 内固化三层路由规则；
-- 全面接入 `presentCall`、`isConcurrencySafe`、`AbortSignal` 与 `engines.dsh: ">=0.2.0-rc.2 <0.3.0-0"`；
+- `SKILL.md`：通过可选 `skills` 服务自动注册捆绑技能，并在 `systemPrompt` 内显式设置 `interpolate: false` 固化三层路由规则；
+- 全面接入 `presentCall`、`isConcurrencySafe`、`AbortSignal` 与 `engines.dsh: ">=0.2.0-rc.2 <0.4.0-0"`（在 `v4.0.1` 起同时兼容 DSH `0.2.x` 与 `0.3.0-rc` / `0.3.x`，兼容 Cordis `4.2.x` 与 `dsh-tools@0.3.0-rc.1`）；
 - 新增 `scripts/check-spec.mjs`、`lib/docs-gen.js` 与 DSH 严格 JSON Schema 子集门禁。
+
+> **v4.0.1 兼容性更新**：放开 `engines.dsh` 上限 `<0.3.0-0` → `<0.4.0-0` 以原生放行 DSH `0.3.0-rc.1+`，`ctx.systemPrompt.section` 增加 `interpolate: false` 防止模板扫描误伤，`defineToolSafe` 转发 DSH 0.3.0-rc 新增的 `host` / `guidance` 可选元数据，`scripts/check-spec.mjs` 新增 prerelease semver 范围校验与 `docs/index.json` 同步校验。
 
 ### 4. Agent-Native CLI（零外部依赖开箱即用）
 新增 `bin/dsh-ae.mjs`（同时注册 `dsh-ae`、`dsh-aftereffects`、`cli-anything-aftereffects`），默认进入彩色 ANSI REPL，支持 `--json`、`--dry-run`、`--project`、`batch` 与 `preview-bundle/v1`。

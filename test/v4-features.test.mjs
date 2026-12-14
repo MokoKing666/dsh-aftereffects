@@ -59,12 +59,16 @@ test('v4.0 registers all 24 domain, pro, core, and CLI escalation tools', () => 
     assert.ok(tools.has(name), `missing tool ${name}`)
   }
   assert.ok(prompt.text.includes('ae_toolchain'), 'system prompt must document CLI escalation')
+  assert.equal(prompt.interpolate, false, 'system prompt section must opt out of variable interpolation for DSH 0.3.0-rc')
 })
 
-test('defineToolSafe forwards presentCall/presentResult and keeps additionalProperties boolean', () => {
+test('defineToolSafe forwards presentCall/presentResult/host/guidance and keeps additionalProperties boolean', () => {
+  const guidance = { order: 'TOOLS_SDK', text: 'sample guidance' }
   const def = defineToolSafe({
     name: 'sample_tool',
     description: 'test',
+    host: 'explicit',
+    guidance,
     parameters: {
       obj: { type: 'object', additionalProperties: { type: 'string' }, description: 'raw' },
       u: { oneOf: [{ type: 'string' }, { type: 'number' }], properties: { leak: { type: 'string' } } },
@@ -76,6 +80,8 @@ test('defineToolSafe forwards presentCall/presentResult and keeps additionalProp
   })
   assert.equal(typeof def.presentCall, 'function')
   assert.equal(typeof def.presentResult, 'function')
+  assert.equal(def.host, 'explicit')
+  assert.deepEqual(def.guidance, guidance)
   assert.equal(def.parameters.properties.obj.additionalProperties, true)
   assert.equal(def.parameters.properties.u.properties, undefined)
   assert.ok(Array.isArray(def.parameters.properties.u.oneOf))

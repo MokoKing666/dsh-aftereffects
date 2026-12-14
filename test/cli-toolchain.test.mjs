@@ -7,7 +7,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -17,6 +17,7 @@ import { discoverToolchain, parseCsvRows, runCliAnything, substituteTokens, runB
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)))
 const CLI = join(ROOT, 'bin', 'dsh-ae.mjs')
+const PKG = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'))
 
 function runCli(args) {
   const out = execFileSync(process.execPath, [CLI, ...args], {
@@ -29,7 +30,7 @@ function runCli(args) {
 test('CLI subprocess works from arbitrary cwd with --json and --dry-run', () => {
   const ver = runCli(['--version', '--json'])
   assert.equal(ver.name, 'dsh-aftereffects')
-  assert.equal(ver.version, '4.0.0')
+  assert.equal(ver.version, PKG.version)
 
   const toolsList = runCli(['tools', '--json'])
   assert.equal(toolsList.count, 24)
@@ -103,7 +104,7 @@ test('toolchain security: allowlist rejects arbitrary executables like cmd/power
     (err) => err.code === 'CLI_TOOL_NOT_ALLOWED',
   )
   const selfRes = await runCliAnything({ tool: 'dsh-ae', args: ['--version', '--json'] })
-  assert.equal(selfRes.json.version, '4.0.0')
+  assert.equal(selfRes.json.version, PKG.version)
 })
 
 test('CSV parser, token substitution, and dryRun batch helper handle edge cases', async () => {

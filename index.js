@@ -790,8 +790,9 @@ export function apply(ctx, config) {
     disposers.push(ctx.systemPrompt.section({
       name: 'dsh-aftereffects',
       order: SECTION_ORDER,
+      interpolate: false,
       text: [
-        '本机已装 **dsh-aftereffects v4.0**（24 个工具 + CLI-Anything 双擎路由）：用 `ae_*` 驱动 Adobe After Effects 25–27 全量能力。',
+        '本机已装 **dsh-aftereffects v4.0.1**（24 个工具 + CLI-Anything 双擎路由）：用 `ae_*` 驱动 Adobe After Effects 25–27 全量能力。',
         '',
         '### 三层路由策略（优先 MCP/结构化工具，遇天花板直切 CLI）',
         '1. **Fast Path（优先使用 23 个结构化工具）**：',

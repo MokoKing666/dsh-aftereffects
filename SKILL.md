@@ -3,7 +3,7 @@ name: dsh-aftereffects
 description: Drive Adobe After Effects 25-27 from DeepSeek Harness or CLI-Anything (`dsh-ae` / `cli-anything-aftereffects`): MCP/Tool-First priority across 24 domains (3D ParametricMesh, IBL Environment lighting, Variable Fonts, Masks/Track Mattes, 55+ effects, third-party plugin inspection, ImageBlock visual loop, aerender MFR, Four-Gate checkpoints) with seamless CLI escalation to FFmpeg, FFprobe, batch pipelines, preview-bundle/v1, and external cli-anything-* tools when hitting native AE/MCP boundaries.
 ---
 
-# `dsh-aftereffects` Skill (v4.0)
+# `dsh-aftereffects` Skill (v4.0.1)
 
 Operate Adobe After Effects via the **MCP/Tool-First → DOM Script Escape → CLI-Anything Escalation** three-tier routing strategy.
 

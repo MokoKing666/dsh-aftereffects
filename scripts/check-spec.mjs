@@ -7,9 +7,9 @@
  *   2. `locale/zh.json` <-> `locale/zh-CN.yml` and `locale/en.json` <-> `locale/en-US.yml` parity,
  *      covering `meta`, every `config` key, and every registered tool.
  *   3. Relative image links in `docs/DETAIL.md` & `docs/DETAIL.zh.md` exist inside package root.
- *   4. `package.json` matches DSH 0.2.x manifest contract (`engines.dsh`, zero runtime `dependencies`,
+ *   4. `package.json` & `docs/index.json` match DSH 0.2.x / 0.3.x manifest contract (`engines.dsh` admitting `0.3.0-rc.1`, zero runtime `dependencies`,
  *      `dsh.manifestVersion`, `dsh.bundle.patch`, `exports`, `bin`, `icon`, `keywords`).
- *   5. Every registered tool schema satisfies `@deepseek-ai/dsh-tools/src/json-schema.ts` subset rules.
+ *   5. Every registered tool definition satisfies `@deepseek-ai/dsh-tools@0.3.0-rc.1` schema/output/timeout/presentCall rules & `systemPrompt` uses `interpolate: false`.
  *   6. `SKILL.md` frontmatter matches `^[a-z0-9]+(?:-[a-z0-9]+)*$` skill naming contract.
  */
 
@@ -137,13 +137,74 @@ if (patchKeys.join(',') !== manifestKeys.join(',')) {
 
 /* ------------------------------------------- 2. package.json manifest ---- */
 
+function parseSemver(ver) {
+  const m = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$/.exec(String(ver).trim())
+  if (!m) return null
+  return {
+    major: Number(m[1]),
+    minor: Number(m[2]),
+    patch: Number(m[3]),
+    pre: m[4] ? m[4].split('.').map((p) => (/^\d+$/.test(p) ? Number(p) : p)) : [],
+  }
+}
+
+function compareSemver(aStr, bStr) {
+  const a = parseSemver(aStr)
+  const b = parseSemver(bStr)
+  if (!a || !b) throw new Error(`Invalid semver comparison: ${aStr} vs ${bStr}`)
+  for (const k of ['major', 'minor', 'patch']) {
+    if (a[k] !== b[k]) return a[k] < b[k] ? -1 : 1
+  }
+  if (a.pre.length === 0 && b.pre.length === 0) return 0
+  if (a.pre.length === 0) return 1
+  if (b.pre.length === 0) return -1
+  const len = Math.max(a.pre.length, b.pre.length)
+  for (let i = 0; i < len; i++) {
+    if (i >= a.pre.length) return -1
+    if (i >= b.pre.length) return 1
+    const x = a.pre[i]
+    const y = b.pre[i]
+    if (x === y) continue
+    if (typeof x === 'number' && typeof y === 'number') return x < y ? -1 : 1
+    if (typeof x === 'number') return -1
+    if (typeof y === 'number') return 1
+    return x < y ? -1 : 1
+  }
+  return 0
+}
+
+function satisfiesPrereleaseRange(version, range) {
+  if (typeof range !== 'string' || range.trim() === '') return false
+  return range.split('||').some((branch) => {
+    const tokens = branch.trim().split(/\s+/).filter(Boolean)
+    return tokens.length > 0 && tokens.every((tok) => {
+      const m = /^(>=|<=|>|<|=)?(.+)$/.exec(tok)
+      if (!m || !parseSemver(m[2])) return false
+      const op = m[1] || '='
+      const cmp = compareSemver(version, m[2])
+      if (op === '>=') return cmp >= 0
+      if (op === '<=') return cmp <= 0
+      if (op === '>') return cmp > 0
+      if (op === '<') return cmp < 0
+      return cmp === 0
+    })
+  })
+}
+
 const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'))
+const marketIndex = JSON.parse(readFileSync(join(ROOT, 'docs', 'index.json'), 'utf8'))
+const latestIndexEntry = marketIndex?.plugins?.[0]?.versions?.[0]
 const pkgChecks = [
   ['name === dsh-aftereffects', pkg.name === 'dsh-aftereffects'],
   ['type === module', pkg.type === 'module'],
   ['zero runtime dependencies', !pkg.dependencies || Object.keys(pkg.dependencies).length === 0],
   ['engines.node present', typeof pkg.engines?.node === 'string'],
   ['engines.dsh present', typeof pkg.engines?.dsh === 'string'],
+  ['engines.dsh admits 0.2.2-rc.5', satisfiesPrereleaseRange('0.2.2-rc.5', pkg.engines?.dsh)],
+  ['engines.dsh admits 0.3.0-rc.1', satisfiesPrereleaseRange('0.3.0-rc.1', pkg.engines?.dsh)],
+  ['engines.dsh excludes 0.4.0-rc.1', !satisfiesPrereleaseRange('0.4.0-rc.1', pkg.engines?.dsh)],
+  ['docs/index.json latest version === package.json', latestIndexEntry?.version === pkg.version],
+  ['docs/index.json latest engines.dsh === package.json', latestIndexEntry?.engines?.dsh === pkg.engines?.dsh],
   ['dsh.manifestVersion === 1', pkg.dsh?.manifestVersion === 1],
   ['dsh.bundle.patch === ./cordis.patch.yml', pkg.dsh?.bundle?.patch === './cordis.patch.yml'],
   ['icon === ./icon.svg', pkg.icon === './icon.svg' && existsSync(join(ROOT, 'icon.svg'))],
@@ -151,6 +212,8 @@ const pkgChecks = [
   ['exports["./cordis.patch.yml"]', pkg.exports?.['./cordis.patch.yml'] === './cordis.patch.yml'],
   ['exports["./cordis.yml"]', pkg.exports?.['./cordis.yml'] === './cordis.yml'],
   ['exports["./SKILL.md"]', pkg.exports?.['./SKILL.md'] === './SKILL.md'],
+  ['exports["./locale/*.json"]', pkg.exports?.['./locale/*.json'] === './locale/*.json'],
+  ['exports["./package.json"]', pkg.exports?.['./package.json'] === './package.json'],
   ['keywords includes dsh-plugin', Array.isArray(pkg.keywords) && pkg.keywords.includes('dsh-plugin')],
   ['bin.dsh-ae present', typeof pkg.bin?.['dsh-ae'] === 'string'],
   ['bin.cli-anything-aftereffects present', typeof pkg.bin?.['cli-anything-aftereffects'] === 'string'],
@@ -163,15 +226,19 @@ for (const [label, ok] of pkgChecks) {
 /* ------------------------------- 3. Tools + strict DSH JSON Schema check -- */
 
 const registered = []
+const promptSections = []
 try {
   const mod = await import(pathToFileURL(join(ROOT, 'index.js')).href)
   mod.apply({
     tools: { register: (def) => { registered.push(def); return () => {} } },
-    systemPrompt: { section: () => () => {} },
+    systemPrompt: { section: (sec) => { promptSections.push(sec); return () => {} } },
     on: () => {},
   }, { enabled: true })
 } catch (error) {
   fail(`加载 index.js 失败: ${error.message}`)
+}
+if (promptSections.length === 0 || promptSections[0]?.interpolate !== false) {
+  fail('systemPrompt.section 应显式设置 interpolate: false（防止 DSH 0.3.0-rc 变量扫描误伤）')
 }
 
 const VALID_TYPES = new Set(['object', 'array', 'string', 'number', 'integer', 'boolean', 'null'])
@@ -241,6 +308,21 @@ for (const def of registered) {
   checkDshSchema(def.parameters, `${def.name}.parameters`, v)
   if (def.parameters?.type !== 'object') v.push(`${def.name}.parameters must be object-rooted`)
   checkDshSchema(def.output?.schema, `${def.name}.output.schema`, v)
+  if (typeof def.output?.render !== 'function') v.push(`${def.name}.output.render must be a function`)
+  if (def.timeoutMs !== undefined && (!Number.isFinite(def.timeoutMs) || def.timeoutMs <= 0)) {
+    v.push(`${def.name}.timeoutMs must be a positive finite number`)
+  }
+  if (def.name === 'run_code') v.push(`${def.name} cannot use reserved PTC name run_code`)
+  if (typeof def.presentCall === 'function') {
+    try {
+      const view = def.presentCall({})
+      if (view !== undefined && (!view || typeof view.card !== 'string' || typeof view.title !== 'string')) {
+        v.push(`${def.name}.presentCall({}) returned malformed ToolCallView`)
+      }
+    } catch (error) {
+      v.push(`${def.name}.presentCall({}) threw: ${error.message}`)
+    }
+  }
   for (const issue of v) fail(`Schema 违规: ${issue}`)
 }
 

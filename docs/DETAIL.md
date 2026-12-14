@@ -1,6 +1,6 @@
 ![Chat prompt driving Adobe After Effects layers, timeline keyframes, and final rendered output](preview.svg)
 
-# dsh-aftereffects v4.0 — AE 25-27 Full-Stack + CLI-Anything Agent Plugin
+# dsh-aftereffects v4.0.1 — AE 25-27 Full-Stack + CLI-Anything Agent Plugin
 
 > **MCP/Tool-First fast path for everyday authoring; seamless escalation to CLI-Anything whenever native AE or MCP limits are reached.**
 
@@ -13,6 +13,6 @@
 - **CLI-Anything Escalation Beyond Single-App AE MCPs**:
   - **`ae_toolchain` + `dsh-ae` / `cli-anything-aftereffects` CLI**: Zero-dependency Node CLI (`--json`, `--dry-run`, interactive ANSI REPL) that discovers `aerender`, `ffmpeg`, `ffprobe`, `blender`, `inkscape`, `magick`, `sox`, `cli-hub`, and installed `cli-anything-*` tools; transcodes renders into H.264/H.265 MP4/WebM/GIF with `ffprobe` stream validation; runs CSV/JSON `batch_render`; and safely invokes allowlisted external CLIs.
   - **`ae_preview_bundle`**: Emits `preview-bundle/v1` snapshots (`manifest.json`, `summary.json`, `session.json`, `trajectory.json`, `contact-sheet.png`), runs pure-Node pixel MAE/PSNR diffs, and stores headless-safe JSON effect recipes (`dsh-ae-recipe/v1`).
-- **DeepSeek Harness Alignment & Safety**:
+- **DeepSeek Harness (0.2.x & 0.3.0-rc) Alignment & Safety**:
   - `ae_capture_preview` attaches native `ImageBlock` previews directly on vision-capable model routes and degrades cleanly on text-only channels.
   - Strict ES3 pre-flight linting and Four-Gate SHA-256 + magic-header `.aep` checkpoints guard destructive mutations.
