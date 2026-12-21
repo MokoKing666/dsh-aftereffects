@@ -11,7 +11,7 @@
 [![Tools](https://img.shields.io/badge/Tools-24-00c48c?style=flat-square)](docs/TOOLS.md)
 [![Zero Dependencies](https://img.shields.io/badge/Runtime%20Deps-0-success?style=flat-square)](package.json)
 [![Tests](https://img.shields.io/badge/Verified-169%20Unit%20%2B%2034%20AE%20E2E-brightgreen?style=flat-square)](TEST.md)
-[![License: MIT](https://img.shields.io/badge/License-MIT-lightgrey?style=flat-square)](LICENSE)
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-lightgrey?style=flat-square)](LICENSE)
 
 [中文 README](README.md) · **English** · [Tool Reference](docs/TOOLS.md) · [Agent Skill](SKILL.md) · [Test Report](TEST.md)
 
@@ -111,4 +111,4 @@ node bin/dsh-ae.mjs preview diff ./before.png ./after.png --out ./diff.png --jso
 
 ## License
 
-[MIT](LICENSE)
+[MIT + NO CLAUDE License (MITNC-1.0)](LICENSE) (`LicenseRef-MITNC-1.0`, source-available)

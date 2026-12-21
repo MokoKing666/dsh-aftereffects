@@ -12,7 +12,7 @@
 [![Tools](https://img.shields.io/badge/Tools-24-00c48c?style=flat-square)](docs/TOOLS.md)
 [![Zero Dependencies](https://img.shields.io/badge/Runtime%20Deps-0-success?style=flat-square)](package.json)
 [![Tests](https://img.shields.io/badge/Verified-169%20Unit%20%2B%2034%20AE%20E2E-brightgreen?style=flat-square)](TEST.md)
-[![License: MIT](https://img.shields.io/badge/License-MIT-lightgrey?style=flat-square)](LICENSE)
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-lightgrey?style=flat-square)](LICENSE)
 
 **中文主页** · [English README](README.en.md) · [24 工具全集](docs/TOOLS.md) · [Agent Skill](SKILL.md) · [实机战报](TEST.md)
 
@@ -209,4 +209,4 @@ node bin/dsh-ae.mjs preview diff ./before.png ./after.png --out ./diff.png --jso
 
 ## 开源协议
 
-[MIT](LICENSE) — 彻底开源，一分钱不收，欢迎 Star 与 Fork！
+[MIT + NO CLAUDE License (MITNC-1.0)](LICENSE)（`LicenseRef-MITNC-1.0`，源码可用） — 一分钱不收，欢迎 Star 与 Fork！
