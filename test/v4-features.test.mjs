@@ -59,7 +59,7 @@ test('v4.0 registers all 24 domain, pro, core, and CLI escalation tools', () => 
     assert.ok(tools.has(name), `missing tool ${name}`)
   }
   assert.ok(prompt.text.includes('ae_toolchain'), 'system prompt must document CLI escalation')
-  assert.equal(prompt.interpolate, false, 'system prompt section must opt out of variable interpolation for DSH 0.3.0-rc')
+  assert.equal(prompt.interpolate, false, 'system prompt section must opt out of variable interpolation for DSH 0.3.0-rc / 0.4.0-rc')
 })
 
 test('defineToolSafe forwards presentCall/presentResult/host/guidance and keeps additionalProperties boolean', () => {
@@ -201,4 +201,34 @@ test('v4.0 templates 3d-hero and badge-burst produce valid declarative scenes', 
   assert.equal(badge.width, 1080)
   assert.equal(badge.height, 1920)
   assert.ok(badge.layers.some((l) => l.type === 'shape' && l.shape === 'polystar' && l.repeater))
+})
+
+test('apply() registers teardown via Cordis 4.x ctx.effect() and cleans up all 24 tools', () => {
+  const tools = new Map()
+  let prompt = null
+  const effectCleanups = []
+  apply({
+    tools: {
+      register(def) {
+        tools.set(def.name, def)
+        return () => tools.delete(def.name)
+      },
+    },
+    systemPrompt: {
+      section(sec) {
+        prompt = sec
+        return () => { prompt = null }
+      },
+    },
+    effect(fn) {
+      const cleanup = fn()
+      if (typeof cleanup === 'function') effectCleanups.push(cleanup)
+    },
+  }, { enabled: true })
+  assert.equal(tools.size, 24)
+  assert.ok(prompt)
+  assert.equal(effectCleanups.length, 1)
+  effectCleanups[0]()
+  assert.equal(tools.size, 0)
+  assert.equal(prompt, null)
 })

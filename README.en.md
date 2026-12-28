@@ -6,11 +6,11 @@
 
 **Adobe After Effects 25–27 Full-Stack Agent Plugin & CLI for DeepSeek Harness**
 
-[![Version](https://img.shields.io/badge/version-4.0.1-4c8dff?style=flat-square)](https://github.com/MokoKing666/dsh-aftereffects/releases/tag/v4.0.1)
+[![Version](https://img.shields.io/badge/version-4.0.2-4c8dff?style=flat-square)](https://github.com/MokoKing666/dsh-aftereffects/releases/tag/v4.0.2)
 [![After Effects](https://img.shields.io/badge/After%20Effects-25%20%7C%2026%20%7C%2027.0-9999ff?style=flat-square)](https://github.com/MokoKing666/dsh-aftereffects)
 [![Tools](https://img.shields.io/badge/Tools-24-00c48c?style=flat-square)](docs/TOOLS.md)
 [![Zero Dependencies](https://img.shields.io/badge/Runtime%20Deps-0-success?style=flat-square)](package.json)
-[![Tests](https://img.shields.io/badge/Verified-169%20Unit%20%2B%2034%20AE%20E2E-brightgreen?style=flat-square)](TEST.md)
+[![Tests](https://img.shields.io/badge/Verified-170%20Unit%20%2B%2034%20AE%20E2E-brightgreen?style=flat-square)](TEST.md)
 [![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-lightgrey?style=flat-square)](LICENSE)
 
 [中文 README](README.md) · **English** · [Tool Reference](docs/TOOLS.md) · [Agent Skill](SKILL.md) · [Test Report](TEST.md)
@@ -25,7 +25,7 @@
 
 ## Overview
 
-**`dsh-aftereffects`** (`v4.0.1`) is a zero-dependency **DeepSeek Harness (DSH)** plugin and **Agent-Native CLI (`dsh-ae` / `cli-anything-aftereffects`)** built on the Cordis architecture for **Adobe After Effects 25–27**.
+**`dsh-aftereffects`** (`v4.0.2`) is a zero-dependency **DeepSeek Harness (DSH)** plugin and **Agent-Native CLI (`dsh-ae` / `cli-anything-aftereffects`)** built on the Cordis architecture for **Adobe After Effects 25–27**.
 
 It implements a **MCP/Tool-First → DOM Escape → CLI-Anything Escalation** execution model:
 
@@ -61,7 +61,7 @@ flowchart LR
   - **AE 25–27 Domains (5)**: `ae_project`, `ae_comp_ops`, `ae_layer_ops`, `ae_fonts`, `ae_render_queue`
   - **CLI-Anything (2)**: `ae_preview_bundle`, `ae_toolchain`
 - **13 Built-in Templates (`lib/templates.js`)**: Includes `3d-hero` (ParametricMesh + PBR + Lighting) and `badge-burst` (BoxText + Polystar Repeater + character range accents) across 5 themes and 6 aspect ratios.
-- **DSH 0.2.x & 0.3.0-rc Spec Compliant**: Verified against `@deepseek-ai/dsh-tools@0.3.0-rc.1` strict JSON Schema subset constraints, `engines.dsh` (`>=0.2.0-rc.2 <0.4.0-0`), Cordis `4.2.x` peer compatibility, explicit `systemPrompt` `interpolate: false`, synced `locale/*.json` & `*.yml`, `presentCall` UI metadata, optional bundled skill registration (`SKILL.md`), and `AbortSignal` cancellation.
+- **DSH 0.2.x, 0.3.0-rc & 0.4.0-rc Spec Compliant**: Verified against `@deepseek-ai/dsh-tools@0.4.0-rc.1` strict JSON Schema subset constraints, `engines.dsh` (`>=0.2.0-rc.2 <0.5.0-0`), Cordis `4.3.0` peer compatibility, explicit `systemPrompt` `interpolate: false`, synced `locale/*.json` & `*.yml`, `presentCall` UI metadata, optional bundled skill registration (`SKILL.md`), and `AbortSignal` cancellation.
 
 <details>
 <summary><b>Tool Reference Summary (24 Tools)</b></summary>

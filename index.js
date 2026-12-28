@@ -792,7 +792,7 @@ export function apply(ctx, config) {
       order: SECTION_ORDER,
       interpolate: false,
       text: [
-        '本机已装 **dsh-aftereffects v4.0.1**（24 个工具 + CLI-Anything 双擎路由）：用 `ae_*` 驱动 Adobe After Effects 25–27 全量能力。',
+        '本机已装 **dsh-aftereffects v4.0.2**（24 个工具 + CLI-Anything 双擎路由）：用 `ae_*` 驱动 Adobe After Effects 25–27 全量能力。',
         '',
         '### 三层路由策略（优先 MCP/结构化工具，遇天花板直切 CLI）',
         '1. **Fast Path（优先使用 23 个结构化工具）**：',
@@ -819,7 +819,10 @@ export function apply(ctx, config) {
 
   /* ------------------------------------------------------------- lifecycle */
 
-  ctx.on?.('dispose', () => {
+  let cleanedUp = false
+  const cleanup = () => {
+    if (cleanedUp) return
+    cleanedUp = true
     for (const dispose of disposers.splice(0)) {
       try {
         dispose()
@@ -828,5 +831,12 @@ export function apply(ctx, config) {
       }
     }
     void bridge.stop().catch(() => {})
-  })
+  }
+
+  // Cordis 4.x runs cleanup from ctx.effect(); keep ctx.on('dispose') for minimal mocks.
+  if (typeof ctx.effect === 'function') {
+    ctx.effect(() => cleanup)
+  } else {
+    ctx.on?.('dispose', cleanup)
+  }
 }

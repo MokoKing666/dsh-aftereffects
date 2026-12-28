@@ -7,11 +7,11 @@
 **1000 万以内最好的 DeepSeek Harness (DSH) After Effects 智能体插件**  
 **从被看不起，到看不懂，到彻底追不上 · 绝对对得起“那四个字”**
 
-[![Version](https://img.shields.io/badge/version-4.0.1-4c8dff?style=flat-square)](https://github.com/MokoKing666/dsh-aftereffects/releases/tag/v4.0.1)
+[![Version](https://img.shields.io/badge/version-4.0.2-4c8dff?style=flat-square)](https://github.com/MokoKing666/dsh-aftereffects/releases/tag/v4.0.2)
 [![After Effects](https://img.shields.io/badge/After%20Effects-25%20%7C%2026%20%7C%2027.0-9999ff?style=flat-square)](https://github.com/MokoKing666/dsh-aftereffects)
 [![Tools](https://img.shields.io/badge/Tools-24-00c48c?style=flat-square)](docs/TOOLS.md)
 [![Zero Dependencies](https://img.shields.io/badge/Runtime%20Deps-0-success?style=flat-square)](package.json)
-[![Tests](https://img.shields.io/badge/Verified-169%20Unit%20%2B%2034%20AE%20E2E-brightgreen?style=flat-square)](TEST.md)
+[![Tests](https://img.shields.io/badge/Verified-170%20Unit%20%2B%2034%20AE%20E2E-brightgreen?style=flat-square)](TEST.md)
 [![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-lightgrey?style=flat-square)](LICENSE)
 
 **中文主页** · [English README](README.en.md) · [24 工具全集](docs/TOOLS.md) · [Agent Skill](SKILL.md) · [实机战报](TEST.md)
@@ -34,7 +34,7 @@
 > [!IMPORTANT]
 > **没有虚无缥缈的 PPT 概念，每一项能力都是实打实砸出来的技术无人区：**  
 > **`dsh-aftereffects 4.0`** 坚持 **零外部 npm 运行时依赖（装这一个插件，直接顶一整条自动化影视管线）**，工具矩阵较上一代扩容 **+41%** 跃升至 **24 大域级武器**，内置特效别名映射较上一代暴涨 **+116%** 来到 **52 组**，商业模板扩至 **13 套**！  
-> 在真实 **`Adobe After Effects 2027 (27.0x78)` + `aerender -mp` + `FFmpeg` + `FFprobe`** 环境下一口气干穿 **169 项单元测试 + 34 项真机 E2E 实战**——用实力说话，**强得飞起，绝对对得起“那四个字”！**
+> 在真实 **`Adobe After Effects 2027 (27.0x78)` + `aerender -mp` + `FFmpeg` + `FFprobe`** 环境下一口气干穿 **170 项单元测试 + 34 项真机 E2E 实战**——用实力说话，**强得飞起，绝对对得起“那四个字”！**
 
 ---
 
@@ -55,7 +55,7 @@ flowchart LR
 
 ### 参数直接摊桌面上对比，高下立判
 
-| 对比维度 | 市面常规官方 / 第三方 AE MCP | `dsh-aftereffects v4.0.1` |
+| 对比维度 | 市面常规官方 / 第三方 AE MCP | `dsh-aftereffects v4.0.2` |
 | :--- | :--- | :--- |
 | **执行上限** | 单通道死胡同，原生接口没有就直接报错摊手 | **MCP-First + CLI-Anything 双擎切档**：具备 23 个结构化工具高速直出、摸到天花板一秒切第 24 号王牌 **`ae_toolchain`** 与独立 CLI 接管的能力，**突破行业所有单软件 MCP 边界！** |
 | **AE 25–27 代际战力** | 还停留在 2D 文字和基础变换年代 | **具备驾驭 AE 27.0 全量最新特性的能力**：实机验证 **`ParametricMeshLayer` + PBR 材质**、**`ENVIRONMENT` IBL 环境光**、景深光斑相机、**Variable Fonts 可变字体轴**、`characterRanges`、Polystar/Repeater、`TrackMatte`、`Guides`、32bpc 色深！ |
@@ -198,8 +198,8 @@ node bin/dsh-ae.mjs preview diff ./before.png ./after.png --out ./diff.png --jso
 | 检验项目 | 执行命令 | 实测战绩 |
 | :--- | :--- | :--- |
 | 构建与 ES3 安检 | `node scripts/build.mjs` | 通过（34 文件洁净，4 份 `.jsx` 严格 ES3 零违规，24 工具全绿） |
-| DSH 规范校验 | `node scripts/check-spec.mjs` | 通过（支持 DSH `0.2.x` & `0.3.0-rc`：`engines.dsh`、`cordis 4.x`、`locale` 互校、文档同步与严格 JSON Schema 子集） |
-| 单元与 CLI 套件 | `node --test test/*.test.mjs` | **169 passed / 0 failed** |
+| DSH 规范校验 | `node scripts/check-spec.mjs` | 通过（支持 DSH `0.2.x` / `0.3.0-rc` / `0.4.0-rc`：`engines.dsh`、`cordis 4.3`、`locale` 互校、文档同步与严格 JSON Schema 子集） |
+| 单元与 CLI 套件 | `node --test test/*.test.mjs` | **170 passed / 0 failed** |
 | **真机 AE 27 E2E** | `node scripts/test-ae.mjs` | **34 passed / 0 failed / 1 not run**（`AfterFX 27.0x78`：1,106 特效、810 字体、`ADBE Advanced 3d` ParametricMesh + PBR + 点光源 + BoxText + TrackMatte + Guides、`aerender -mp` + `ffmpeg` H.264 + `ffprobe` 校验） |
 
 > [!NOTE]

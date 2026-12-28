@@ -7,9 +7,9 @@
  *   2. `locale/zh.json` <-> `locale/zh-CN.yml` and `locale/en.json` <-> `locale/en-US.yml` parity,
  *      covering `meta`, every `config` key, and every registered tool.
  *   3. Relative image links in `docs/DETAIL.md` & `docs/DETAIL.zh.md` exist inside package root.
- *   4. `package.json` & `docs/index.json` match DSH 0.2.x / 0.3.x manifest contract (`engines.dsh` admitting `0.3.0-rc.1`, zero runtime `dependencies`,
+ *   4. `package.json` & `docs/index.json` match DSH 0.2.x / 0.3.x / 0.4.x manifest contract (`engines.dsh` admitting `0.3.0-rc.5` & `0.4.0-rc.1`, zero runtime `dependencies`,
  *      `dsh.manifestVersion`, `dsh.bundle.patch`, `exports`, `bin`, `icon`, `keywords`).
- *   5. Every registered tool definition satisfies `@deepseek-ai/dsh-tools@0.3.0-rc.1` schema/output/timeout/presentCall rules & `systemPrompt` uses `interpolate: false`.
+ *   5. Every registered tool definition satisfies `@deepseek-ai/dsh-tools@0.4.0-rc.1` schema/output/timeout/presentCall rules & `systemPrompt` uses `interpolate: false`.
  *   6. `SKILL.md` frontmatter matches `^[a-z0-9]+(?:-[a-z0-9]+)*$` skill naming contract.
  */
 
@@ -202,7 +202,9 @@ const pkgChecks = [
   ['engines.dsh present', typeof pkg.engines?.dsh === 'string'],
   ['engines.dsh admits 0.2.2-rc.5', satisfiesPrereleaseRange('0.2.2-rc.5', pkg.engines?.dsh)],
   ['engines.dsh admits 0.3.0-rc.1', satisfiesPrereleaseRange('0.3.0-rc.1', pkg.engines?.dsh)],
-  ['engines.dsh excludes 0.4.0-rc.1', !satisfiesPrereleaseRange('0.4.0-rc.1', pkg.engines?.dsh)],
+  ['engines.dsh admits 0.3.0-rc.5', satisfiesPrereleaseRange('0.3.0-rc.5', pkg.engines?.dsh)],
+  ['engines.dsh admits 0.4.0-rc.1', satisfiesPrereleaseRange('0.4.0-rc.1', pkg.engines?.dsh)],
+  ['engines.dsh excludes 0.5.0-rc.1', !satisfiesPrereleaseRange('0.5.0-rc.1', pkg.engines?.dsh)],
   ['docs/index.json latest version === package.json', latestIndexEntry?.version === pkg.version],
   ['docs/index.json latest engines.dsh === package.json', latestIndexEntry?.engines?.dsh === pkg.engines?.dsh],
   ['dsh.manifestVersion === 1', pkg.dsh?.manifestVersion === 1],
@@ -238,7 +240,7 @@ try {
   fail(`加载 index.js 失败: ${error.message}`)
 }
 if (promptSections.length === 0 || promptSections[0]?.interpolate !== false) {
-  fail('systemPrompt.section 应显式设置 interpolate: false（防止 DSH 0.3.0-rc 变量扫描误伤）')
+  fail('systemPrompt.section 应显式设置 interpolate: false（防止 DSH 0.3.0-rc / 0.4.0-rc 变量扫描误伤）')
 }
 
 const VALID_TYPES = new Set(['object', 'array', 'string', 'number', 'integer', 'boolean', 'null'])

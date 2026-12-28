@@ -28,6 +28,8 @@
 - 新增 `scripts/check-spec.mjs`、`lib/docs-gen.js` 与 DSH 严格 JSON Schema 子集门禁。
 
 > **v4.0.1 兼容性更新**：放开 `engines.dsh` 上限 `<0.3.0-0` → `<0.4.0-0` 以原生放行 DSH `0.3.0-rc.1+`，`ctx.systemPrompt.section` 增加 `interpolate: false` 防止模板扫描误伤，`defineToolSafe` 转发 DSH 0.3.0-rc 新增的 `host` / `guidance` 可选元数据，`scripts/check-spec.mjs` 新增 prerelease semver 范围校验与 `docs/index.json` 同步校验。
+>
+> **v4.0.2 兼容性更新**：进一步放开 `engines.dsh` 上限 `<0.4.0-0` → `<0.5.0-0` 以原生放行 DSH `0.4.0-rc.1`（并实测兼容 `@deepseek-ai/cordis@4.3.0`、`dsh-tools@0.4.0-rc.1`、`dsh-system-prompt@0.4.0-rc.1`、`dsh-skill@0.4.0-rc.1` 与 `dsh-attachment@0.4.0-rc.1`）；同时将卸载钩子升级为 Cordis 4.x 原生 `ctx.effect()`（保留 `ctx.on('dispose')` 兼容极简测试 mock），修复 Cordis `4.3.0` `fork.dispose()` 时未触发旧 `dispose` 事件导致工具/守护进程未清理的问题。
 
 ### 4. Agent-Native CLI（零外部依赖开箱即用）
 新增 `bin/dsh-ae.mjs`（同时注册 `dsh-ae`、`dsh-aftereffects`、`cli-anything-aftereffects`），默认进入彩色 ANSI REPL，支持 `--json`、`--dry-run`、`--project`、`batch` 与 `preview-bundle/v1`。
